@@ -10,6 +10,8 @@ in: hall
 this line has no colon
 colour: red
 
+object: orphan
+
 room: hall
 desc: A hall.
 words: corridor
@@ -51,6 +53,13 @@ no up: Much too high.
 up: hall
 no east:
 no sideways: What?
+
+object: jar
+north: hall
+no  south: Shelves.
+
+scenery: shelf
+west: hall
 
 object: sign
 name: a painted

@@ -55,7 +55,8 @@ typedef struct {
     char *untouched; /* how it appears in its room until taken, or NULL */
     bool moved;      /* the player has picked it up at some time */
     bool scenery; /* part of its room: can be examined but not taken */
-    char *where;  /* id of the starting room, or "inventory" */
+    char *where;  /* "in:" value: a room id or "inventory"; NULL if none */
+    int home;     /* index of the room above it in the story file, or -1 */
     int where_line;
     int room; /* index of the room it is in now, or CARRIED */
 } Object;
@@ -391,7 +392,21 @@ static void add_object(Parser *p, const char *id, bool scenery)
     object->id = copy_string(id);
     object->line = p->line;
     object->scenery = scenery;
+    object->home = story.room_count - 1;
     p->block = IN_OBJECT;
+}
+
+/* Reports an exit or "no" line that is not among a room's own lines. */
+static void misplaced_exit(Parser *p, const char *key, const Object *object)
+{
+    if (object && object->home >= 0)
+        story_error(p, p->line, "\"%s:\" belongs to a room, but here it "
+                    "comes under the %s \"%s\"; move it up to the room's own "
+                    "lines, above the things in the room", key,
+                    kind_of(object), object->id);
+    else
+        story_error(p, p->line, "\"%s:\" belongs to a room, so it must come "
+                    "after a \"room:\" line", key);
 }
 
 static void parse_entry(Parser *p, const char *key, const char *value)
@@ -483,8 +498,7 @@ static void parse_entry(Parser *p, const char *key, const char *value)
         break;
     case K_EXIT:
         if (!room) {
-            story_error(p, p->line, "\"%s:\" is an exit, so it must come "
-                        "after a \"room:\" line", key);
+            misplaced_exit(p, key, object);
         } else if (room->exits[dir].target) {
             story_error(p, p->line, "this room already has an exit %s", key);
         } else if (room->exits[dir].refusal) {
@@ -498,9 +512,7 @@ static void parse_entry(Parser *p, const char *key, const char *value)
     case K_NO_EXIT:
         name = directions[dir].name;
         if (!room) {
-            story_error(p, p->line, "\"no %s:\" says why the player cannot "
-                        "go %s from a room, so it must come after a "
-                        "\"room:\" line", name, name);
+            misplaced_exit(p, key, object);
         } else if (room->exits[dir].refusal) {
             story_error(p, p->line, "this room already has a \"no %s:\" line",
                         name);
@@ -556,8 +568,12 @@ static void resolve_story(Parser *p)
             object->name = copy_string(object->id);
         }
         if (!object->where) {
-            story_error(p, object->line, "%s \"%s\" has no \"in:\" line "
-                        "saying where it is", kind_of(object), object->id);
+            /* Without "in:" it belongs to the room it is written under. */
+            object->room = object->home;
+            if (object->home < 0)
+                story_error(p, object->line, "%s \"%s\" is not in any room: "
+                            "it has no \"in:\" line and no room above it",
+                            kind_of(object), object->id);
         } else if (strcmp(object->where, "inventory") != 0) {
             object->room = find_room(object->where);
             if (object->room < 0)

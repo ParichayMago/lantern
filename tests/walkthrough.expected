@@ -101,9 +101,9 @@ Exits: up.
 
 > Which do you mean: a brass lamp or a brass key?
 
-> a folded note: dropped.
-a brass key: dropped.
+> a brass key: dropped.
 a green apple: dropped.
+a folded note: dropped.
 
 > You aren't carrying that.
 
@@ -111,10 +111,10 @@ a green apple: dropped.
 
 > Dropped.
 
-> a folded note: taken.
-a brass lamp: taken.
+> a brass lamp: taken.
 a brass key: taken.
 a green apple: taken.
+a folded note: taken.
 
 > There is nothing here to take.
 

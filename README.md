@@ -68,15 +68,18 @@ desc: A warm kitchen with a flagstone floor. A door leads north into
   the garden.
 north: garden
 
+object: lamp
+name: a brass lamp
+desc: An old brass lamp with a glass chimney.
+
 room: garden
 name: Garden
 desc: A small walled garden.
 south: kitchen
 
-object: lamp
-name: a brass lamp
-desc: An old brass lamp with a glass chimney.
-in: kitchen
+object: note
+name: a folded note
+in: inventory
 ```
 
 The rules:
@@ -93,6 +96,10 @@ The rules:
 - The value after `room:`, `object:` or `scenery:` is its id, a single word
   that the rest of the file uses to refer to it. The player never sees ids.
   An object and a piece of scenery can't use the same id.
+- An object or a piece of scenery is in the room it is written under, which
+  is the nearest `room:` above it in the file. So write a room's own lines
+  first, its name, description and exits, and then the things in it. An
+  `in:` line puts a thing somewhere else instead.
 
 Keys for the whole story, which can go anywhere in the file:
 
@@ -141,7 +148,7 @@ Keys for an object:
 | `desc` | What the player reads when examining it. Optional. |
 | `words` | Extra words the player can call it by, separated by spaces. Optional. |
 | `untouched` | A sentence printed for the object in its room until the player first picks it up. Optional. |
-| `in` | Id of the room the object starts in, or `inventory` if the player starts out carrying it. Required. |
+| `in` | Where the object starts, if not in the room it is written under: the id of a room, or `inventory` if the player starts out carrying it. Optional. |
 
 ### Objects that start somewhere particular
 
@@ -215,11 +222,10 @@ desc: A warm kitchen with a flagstone floor and a black iron stove.
 scenery: stove
 name: the black iron stove
 desc: The stove ticks quietly as it cools. A kettle sits on top.
-in: kitchen
 ```
 
 Scenery takes the same `name`, `desc`, `words` and `in` keys as an object,
-except that `in` must be a room.
+except that `in` can only name a room.
 
 ### Extra words
 

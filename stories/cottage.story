@@ -17,9 +17,7 @@ start: kitchen
 
 # A room starts with "room:" and an id, which is a single word that the
 # rest of the file uses to refer to it. The player never sees the id.
-# Exits name a direction and the id of the room it leads to. A "no" line,
-# like the garden's "no north:", gives the reply for a direction that has
-# no exit, in place of "You can't go that way."
+# Exits name a direction and the id of the room it leads to.
 
 room: kitchen
 name: Kitchen
@@ -28,42 +26,10 @@ desc: A warm kitchen with a flagstone floor and a black iron stove. A door
 north: garden
 down: cellar
 
-room: cellar
-name: Cellar
-desc: A cool, low cellar that smells of apples and damp stone. Empty
-  shelves line the walls. Steps lead back up to the kitchen.
-up: kitchen
-
-room: garden
-name: Garden
-desc: A small walled garden, more beans than flowers. The kitchen door is
-  to the south, and a tarred shed leans against the east wall.
-south: kitchen
-east: shed
-no north: The garden wall is too high to climb.
-
-room: shed
-name: Shed
-desc: A cramped shed full of coiled rope and lobster pots. The only way
-  out is back west to the garden.
-west: garden
-
-
-# An object starts with "object:" and an id. "in:" says which room it
-# starts in, or "inventory" if the player starts out carrying it.
-# Write the name the way it should read in a sentence, with "a" or "some".
+# The things in a room are written under it. An object starts with
+# "object:" and an id. Write its name the way it should read in a
+# sentence, with "a" or "some".
 #
-# In the note's description, the lines that start with | are each printed
-# on a line of their own instead of being joined into the sentence. Extra
-# spaces after the | indent the line.
-
-object: note
-name: a folded note
-desc: The note is in the keeper's square handwriting:
-  |   Back on Thursday.
-  |   Please water the beans.
-in: inventory
-
 # "words:" lists extra words the player can use for something, on top of
 # the words in its name. Here "take lantern" works as well as "take lamp".
 #
@@ -77,17 +43,6 @@ words: lantern
 untouched: A brass lamp stands on the windowsill.
 desc: An old brass lamp with a glass chimney. It is dented, but somebody
   polishes it often.
-in: kitchen
-
-object: key
-name: a brass key
-desc: A small brass key on a loop of string.
-in: cellar
-
-object: apple
-name: a green apple
-in: garden
-
 
 # Scenery is something a room's description mentions that the player may
 # want to look at. It is written like an object, but it can't be picked up
@@ -97,10 +52,57 @@ scenery: stove
 name: the black iron stove
 words: kettle range
 desc: The stove ticks quietly as it cools. A kettle sits on top.
-in: kitchen
+
+
+room: cellar
+name: Cellar
+desc: A cool, low cellar that smells of apples and damp stone. Empty
+  shelves line the walls. Steps lead back up to the kitchen.
+up: kitchen
+
+object: key
+name: a brass key
+desc: A small brass key on a loop of string.
+
+
+# A "no" line, like "no north:" here, gives the reply for a direction that
+# has no exit, in place of "You can't go that way."
+
+room: garden
+name: Garden
+desc: A small walled garden, more beans than flowers. The kitchen door is
+  to the south, and a tarred shed leans against the east wall.
+south: kitchen
+east: shed
+no north: The garden wall is too high to climb.
+
+object: apple
+name: a green apple
 
 scenery: beans
 name: the beans
 words: bean poles soil
 desc: Rows of runner beans climb their poles. The soil looks dry.
-in: garden
+
+
+room: shed
+name: Shed
+desc: A cramped shed full of coiled rope and lobster pots. The only way
+  out is back west to the garden.
+west: garden
+
+
+# "in:" puts an object somewhere other than the room it is written under:
+# in the room with that id, or in "inventory" if the player starts out
+# carrying it.
+#
+# In the note's description, the lines that start with | are each printed
+# on a line of their own instead of being joined into the sentence. Extra
+# spaces after the | indent the line.
+
+object: note
+name: a folded note
+desc: The note is in the keeper's square handwriting:
+  |   Back on Thursday.
+  |   Please water the beans.
+in: inventory
