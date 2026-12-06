@@ -138,13 +138,13 @@ Exits: north and down.
 > Type something to do, or "help" to see what you can do.
 
 > Things you can type:
-  north, south, east, west, up, down, northeast and so on
-      (or n, s, e, w, u, d, ne ...)   walk that way
-  look (l)                            describe where you are
-  examine THING (x THING)             look closely at something
-  take THING, take all                pick something up
-  drop THING, drop all                put something down
-  inventory (i)                       list what you are carrying
-  quit (q)                            stop playing
+  north, south, east, west, up, down, northeast and so on (or n, s, e, w, u,
+  d, ne ...) to walk that way
+  look (or l) to describe where you are
+  examine THING (or x THING) to look closely at something
+  take THING to pick something up, or take all
+  drop THING to put something down, or drop all
+  inventory (or i) to list what you are carrying
+  quit (or q) to stop playing
 
 > Goodbye.

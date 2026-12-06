@@ -13,7 +13,12 @@ make
 ./lantern stories/cottage.story
 ```
 
+Text is wrapped to fit the terminal window, and follows the window if you
+resize it while playing.
+
 `make test` plays a few scripted sessions and checks what the engine prints.
+One check, that text wraps to the window's width, needs `python3` and is
+skipped without it.
 
 ## What the player can type
 
@@ -166,7 +171,9 @@ The paint is flaking.
 
 Like other text lines, a `|` line has to be indented. One space after the
 `|` is dropped and any more are kept, so they can be used to indent or
-centre the line. A `|` with nothing after it prints an empty line.
+centre the line. A `|` with nothing after it prints an empty line. A `|`
+line too long for the window is wrapped like other text, and the wrapped
+part keeps the line's indent.
 
 ### Scenery
 

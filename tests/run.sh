@@ -26,6 +26,15 @@ check answers play tests/answers.story tests/answers.in
 check text play tests/text.story tests/text.in
 check broken ./lantern tests/broken.story
 
+if ! command -v python3 > /dev/null; then
+    echo "skip  width (it needs python3)"
+elif python3 tests/width.py; then
+    echo "ok    width"
+else
+    echo "FAIL  width"
+    failed=1
+fi
+
 if ./lantern tests/broken.story 2>/dev/null; then
     echo "FAIL  a broken story should make lantern exit with an error"
     failed=1

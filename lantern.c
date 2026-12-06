@@ -14,7 +14,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define WRAP_WIDTH 76
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
+
+#define DEFAULT_WIDTH 76 /* columns to wrap text to when not on a terminal */
 #define MAX_WORDS 16 /* most words the player may type in one command */
 #define CARRIED (-1) /* an object's room when the player is holding it */
 
@@ -620,11 +625,29 @@ static void load_story(const char *path)
 /* ------------------------------------------------------------- the game */
 
 /*
- * Prints text wrapped to WRAP_WIDTH. A newline in the text starts a new
- * line, and spaces at the start of such a line are kept as an indent.
+ * The number of columns to wrap text to. On a terminal this is asked for
+ * every time, so that it follows the window when the player resizes it.
+ */
+static size_t wrap_width(void)
+{
+#ifdef TIOCGWINSZ
+    struct winsize size;
+
+    /* Stop a column short: some terminals wrap a line that fills the last. */
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 1)
+        return (size_t)size.ws_col - 1;
+#endif
+    return DEFAULT_WIDTH;
+}
+
+/*
+ * Prints text wrapped to the width of the terminal. A newline in the text
+ * starts a new line. Spaces at the start of such a line are kept as an
+ * indent, which the line keeps if it has to be wrapped.
  */
 static void print_wrapped(const char *text)
 {
+    size_t width = wrap_width();
     size_t column = 0, indent = 0;
     bool line_start = true;
 
@@ -632,14 +655,14 @@ static void print_wrapped(const char *text)
         size_t len = strcspn(text, " \n");
 
         if (len) {
-            if (column && column + 1 + len > WRAP_WIDTH) {
+            if (column > indent && column + 1 + len > width) {
                 putchar('\n');
                 column = 0;
-            } else if (column) {
+            } else if (column > indent) {
                 putchar(' ');
                 column++;
             }
-            for (; indent; indent--, column++)
+            for (; column < indent; column++)
                 putchar(' ');
             fwrite(text, 1, len, stdout);
             column += len;
@@ -1014,16 +1037,15 @@ static void take_or_drop(char **words, int count, bool taking)
 
 static void help(void)
 {
-    fputs("Things you can type:\n"
-          "  north, south, east, west, up, down, northeast and so on\n"
-          "      (or n, s, e, w, u, d, ne ...)   walk that way\n"
-          "  look (l)                            describe where you are\n"
-          "  examine THING (x THING)             look closely at something\n"
-          "  take THING, take all                pick something up\n"
-          "  drop THING, drop all                put something down\n"
-          "  inventory (i)                       list what you are carrying\n"
-          "  quit (q)                            stop playing\n",
-          stdout);
+    say("Things you can type:\n"
+        "  north, south, east, west, up, down, northeast and so on (or n, s, "
+        "e, w, u, d, ne ...) to walk that way\n"
+        "  look (or l) to describe where you are\n"
+        "  examine THING (or x THING) to look closely at something\n"
+        "  take THING to pick something up, or take all\n"
+        "  drop THING to put something down, or drop all\n"
+        "  inventory (or i) to list what you are carrying\n"
+        "  quit (or q) to stop playing");
 }
 
 /*
