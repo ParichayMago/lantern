@@ -45,7 +45,8 @@ typedef struct {
 typedef struct {
     char *id, *name, *desc;
     int line;
-    char *where; /* id of the starting room, or "inventory" */
+    bool scenery; /* part of its room: can be examined but not taken */
+    char *where;  /* id of the starting room, or "inventory" */
     int where_line;
     int room; /* index of the room it is in now, or CARRIED */
 } Object;
@@ -191,8 +192,8 @@ static int find_object_id(const char *id)
 /* ----------------------------------------------------- loading the story */
 
 typedef enum {
-    K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_NAME, K_DESC,
-    K_IN, K_EXIT
+    K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_SCENERY, K_NAME,
+    K_DESC, K_IN, K_EXIT
 } Key;
 
 typedef struct {
@@ -221,7 +222,8 @@ static void story_error(Parser *p, int line, const char *format, ...)
 static Key classify_key(const char *key, int *dir)
 {
     static const char *const names[] = {
-        "", "title", "intro", "start", "room", "object", "name", "desc", "in"
+        "", "title", "intro", "start", "room", "object", "scenery", "name",
+        "desc", "in"
     };
     int i;
 
@@ -307,16 +309,24 @@ static void add_room(Parser *p, const char *id)
     p->block = IN_ROOM;
 }
 
-static void add_object(Parser *p, const char *id)
+static const char *kind_of(const Object *object)
+{
+    return object->scenery ? "scenery" : "object";
+}
+
+/* Objects and scenery are kept together and share their ids. */
+static void add_object(Parser *p, const char *id, bool scenery)
 {
     Object *object;
     int old = find_object_id(id);
 
     if (strpbrk(id, " \t"))
-        story_error(p, p->line, "object id \"%s\" must be a single word", id);
+        story_error(p, p->line, "%s id \"%s\" must be a single word",
+                    scenery ? "scenery" : "object", id);
     else if (old >= 0)
-        story_error(p, p->line, "object \"%s\" is already defined on line %d",
-                    id, story.objects[old].line);
+        story_error(p, p->line, "the id \"%s\" is already used by the %s on "
+                    "line %d", id, kind_of(&story.objects[old]),
+                    story.objects[old].line);
 
     story.objects = xrealloc(
         story.objects,
@@ -325,6 +335,7 @@ static void add_object(Parser *p, const char *id)
     memset(object, 0, sizeof *object);
     object->id = copy_string(id);
     object->line = p->line;
+    object->scenery = scenery;
     p->block = IN_OBJECT;
 }
 
@@ -367,7 +378,8 @@ static void parse_entry(Parser *p, const char *key, const char *value)
         add_room(p, value);
         break;
     case K_OBJECT:
-        add_object(p, value);
+    case K_SCENERY:
+        add_object(p, value, kind == K_SCENERY);
         break;
     case K_NAME:
     case K_DESC:
@@ -378,13 +390,13 @@ static void parse_entry(Parser *p, const char *key, const char *value)
             start_text(p, kind == K_NAME ? &object->name : &object->desc, key,
                        value);
         else
-            story_error(p, p->line, "\"%s:\" must come after a \"room:\" or "
-                        "\"object:\" line", key);
+            story_error(p, p->line, "\"%s:\" must come after a \"room:\", "
+                        "\"object:\" or \"scenery:\" line", key);
         break;
     case K_IN:
         if (!object) {
-            story_error(p, p->line, "\"in:\" says where an object is, so it "
-                        "must come after an \"object:\" line");
+            story_error(p, p->line, "\"in:\" says where something is, so it "
+                        "must come after an \"object:\" or \"scenery:\" line");
         } else if (object->where) {
             story_error(p, p->line, "\"in:\" is given twice");
         } else {
@@ -442,16 +454,19 @@ static void resolve_story(Parser *p)
             object->name = copy_string(object->id);
         }
         if (!object->where) {
-            story_error(p, object->line, "object \"%s\" has no \"in:\" line "
-                        "saying where it is", object->id);
-        } else if (strcmp(object->where, "inventory") == 0) {
-            object->room = CARRIED;
-        } else {
+            story_error(p, object->line, "%s \"%s\" has no \"in:\" line "
+                        "saying where it is", kind_of(object), object->id);
+        } else if (strcmp(object->where, "inventory") != 0) {
             object->room = find_room(object->where);
             if (object->room < 0)
                 story_error(p, object->where_line,
-                            "object \"%s\" is in \"%s\", which is not a room",
-                            object->id, object->where);
+                            "%s \"%s\" is in \"%s\", which is not a room",
+                            kind_of(object), object->id, object->where);
+        } else if (object->scenery) {
+            story_error(p, object->where_line, "scenery \"%s\" cannot be in "
+                        "\"inventory\"; it has to be in a room", object->id);
+        } else {
+            object->room = CARRIED;
         }
     }
     here = 0;
@@ -599,13 +614,32 @@ static char *name_objects(const int *indices, int count, const char *last)
     return list;
 }
 
-/* Lists the objects in a room (or CARRIED) into matches. Returns how many. */
-static int objects_in(int room)
+/*
+ * The places an object can be for the player to act on it. Functions that
+ * take a scope accept any of these added together.
+ */
+enum {
+    LOOSE = 1,   /* lying in the current room, free to be taken */
+    SCENERY = 2, /* part of the current room */
+    HELD = 4     /* carried by the player */
+};
+
+static bool in_scope(const Object *object, int scope)
+{
+    if (object->room == CARRIED)
+        return (scope & HELD) != 0;
+    if (object->room != here)
+        return false;
+    return (scope & (object->scenery ? SCENERY : LOOSE)) != 0;
+}
+
+/* Lists the objects in a scope into matches. Returns how many there are. */
+static int objects_in(int scope)
 {
     int i, count = 0;
 
     for (i = 0; i < story.object_count; i++)
-        if (story.objects[i].room == room)
+        if (in_scope(&story.objects[i], scope))
             matches[count++] = i;
     return count;
 }
@@ -641,26 +675,24 @@ static int describes(char **words, int count, const Object *object)
 }
 
 /*
- * Finds the objects in a room (or CARRIED) that the words describe best,
- * adding their indices to matches after the `found` already there.
- * `best` carries the best score so far between calls.
+ * Lists into matches the objects in a scope that the words describe best.
+ * Returns how many there are.
  */
-static int find_objects(char **words, int count, int room, int found,
-                        int *best)
+static int find_objects(char **words, int count, int scope)
 {
-    int i;
+    int i, found = 0, best = 0;
 
     for (i = 0; i < story.object_count; i++) {
         int score;
 
-        if (story.objects[i].room != room)
+        if (!in_scope(&story.objects[i], scope))
             continue;
         score = describes(words, count, &story.objects[i]);
-        if (score > *best) {
-            *best = score;
+        if (score > best) {
+            best = score;
             found = 0;
         }
-        if (score && score == *best)
+        if (score && score == best)
             matches[found++] = i;
     }
     return found;
@@ -669,19 +701,15 @@ static int find_objects(char **words, int count, int room, int found,
 enum { NOTHING = -1, UNCLEAR = -2 };
 
 /*
- * Works out which single object the player means, looking in the current
- * room, among the things carried, or both. Returns its index, NOTHING if
- * no object fits, or UNCLEAR after asking the player to be more specific.
+ * Works out which single object in a scope the player means. Returns its
+ * index, NOTHING if no object fits, or UNCLEAR after asking the player to
+ * be more specific.
  */
-static int pick_object(char **words, int count, bool in_room, bool carried)
+static int pick_object(char **words, int count, int scope)
 {
-    int found = 0, best = 0;
+    int found = find_objects(words, count, scope);
     char *list;
 
-    if (carried)
-        found = find_objects(words, count, CARRIED, found, &best);
-    if (in_room)
-        found = find_objects(words, count, here, found, &best);
     if (found == 0)
         return NOTHING;
     if (found == 1)
@@ -704,7 +732,7 @@ static void look(void)
         say("%s", room->desc);
     putchar('\n');
 
-    count = objects_in(here);
+    count = objects_in(LOOSE);
     if (count) {
         list = name_objects(matches, count, "and");
         say("You can see %s here.", list);
@@ -745,7 +773,7 @@ static void examine(char **words, int count)
         say("Examine what?");
         return;
     }
-    i = pick_object(words, count, true, true);
+    i = pick_object(words, count, LOOSE | SCENERY | HELD);
     if (i == NOTHING)
         say("You can't see that here.");
     if (i < 0)
@@ -759,7 +787,7 @@ static void examine(char **words, int count)
 
 static void inventory(void)
 {
-    int count = objects_in(CARRIED);
+    int count = objects_in(HELD);
     char *list;
 
     if (count == 0) {
@@ -774,9 +802,9 @@ static void inventory(void)
 /* Takes things from the room, or drops things into it. */
 static void take_or_drop(char **words, int count, bool taking)
 {
-    int from = taking ? here : CARRIED;
+    int from = taking ? LOOSE : HELD;
     int to = taking ? CARRIED : here;
-    int i, n, best = 0;
+    int i, n;
 
     if (count == 0) {
         say(taking ? "Take what?" : "Drop what?");
@@ -797,16 +825,23 @@ static void take_or_drop(char **words, int count, bool taking)
         return;
     }
 
-    i = pick_object(words, count, taking, !taking);
+    i = pick_object(words, count, from);
     if (i == UNCLEAR)
         return;
-    if (i == NOTHING) {
-        /* Is it in the other place: already carried, or lying in the room? */
-        if (find_objects(words, count, to, 0, &best))
-            say(taking ? "You already have that."
-                       : "You aren't carrying that.");
+    if (i == NOTHING && taking) {
+        if (find_objects(words, count, HELD))
+            say("You already have that.");
+        else if (find_objects(words, count, SCENERY))
+            say("You can't take that.");
         else
-            say(taking ? "You can't see that here." : "You don't have that.");
+            say("You can't see that here.");
+        return;
+    }
+    if (i == NOTHING) {
+        if (find_objects(words, count, LOOSE | SCENERY))
+            say("You aren't carrying that.");
+        else
+            say("You don't have that.");
         return;
     }
     story.objects[i].room = to;

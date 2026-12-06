@@ -12,4 +12,10 @@ i
 x key
 drop key
 n
+x big
+take big
+take door
+x keyhole
+take all
+look
 one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen

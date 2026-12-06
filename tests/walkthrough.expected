@@ -22,7 +22,13 @@ Exits: north and down.
 
 > It reads: "Back on Thursday. Please water the beans."
 
-> Taken.
+> The stove ticks quietly as it cools. A kettle sits on top.
+
+> You can't take that.
+
+> You aren't carrying that.
+
+> a brass lamp: taken.
 
 > You already have that.
 
@@ -32,6 +38,10 @@ south, and a tarred shed leans against the east wall.
 
 You can see a green apple here.
 Exits: south and east.
+
+> Rows of runner beans climb their poles. The soil looks dry.
+
+> You can't see that here.
 
 > Taken.
 
@@ -66,7 +76,7 @@ Exits: up.
 
 > Taken.
 
-> Which do you mean: a brass key or a brass lamp?
+> Which do you mean: a brass lamp or a brass key?
 
 > a folded note: dropped.
 a brass key: dropped.
@@ -90,6 +100,8 @@ A warm kitchen with a flagstone floor and a black iron stove. A door leads
 north into the garden, and worn steps go down to the cellar.
 
 Exits: north and down.
+
+> There is nothing here to take.
 
 > You can't go that way.
 

@@ -68,10 +68,12 @@ The rules:
 - A line that starts with spaces continues the text of the line above, so
   a long description can run over several lines. This works for `title`,
   `intro`, `name` and `desc`.
-- `room:` starts a room and `object:` starts an object. The lines after it
-  belong to that room or object, until the next `room:` or `object:`.
-- The value after `room:` or `object:` is its id, a single word that the
-  rest of the file uses to refer to it. The player never sees ids.
+- `room:` starts a room, `object:` starts an object and `scenery:` starts
+  a piece of scenery. The lines after it belong to that room, object or
+  scenery, until the next one starts.
+- The value after `room:`, `object:` or `scenery:` is its id, a single word
+  that the rest of the file uses to refer to it. The player never sees ids.
+  An object and a piece of scenery can't use the same id.
 
 Keys for the whole story, which can go anywhere in the file:
 
@@ -99,6 +101,28 @@ Keys for an object:
 | `name` | What the object is called, written as it should read in a sentence: `a brass lamp`, `some bread`. Without it, the id. |
 | `desc` | What the player reads when examining it. Optional. |
 | `in` | Id of the room the object starts in, or `inventory` if the player starts out carrying it. Required. |
+
+### Scenery
+
+Scenery is for the things a room's description mentions that the player
+may want to look at: the millstones, the stove, the view from the window.
+The player can examine scenery but can't pick it up, and it is left out of
+the "You can see ... here" line, because the description already covers it.
+
+```
+room: kitchen
+name: Kitchen
+desc: A warm kitchen with a flagstone floor and a black iron stove.
+
+scenery: stove
+name: the black iron stove
+desc: The stove ticks quietly as it cools. A kettle sits on top.
+in: kitchen
+```
+
+Scenery takes the same `name`, `desc` and `in` keys as an object, except
+that `in` must be a room. The player can use any words from the name, so
+this stove answers to `stove`, `iron stove` and so on.
 
 If the story file has mistakes, such as an exit to a room that doesn't
 exist, lantern lists them with their line numbers and doesn't start the

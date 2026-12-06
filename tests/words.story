@@ -12,7 +12,7 @@ name: a small key
 desc: A small key.
 in: vault
 
-object: big
+object: bigkey
 name: The Big Iron Key
 desc: A big key.
 in: vault
@@ -23,4 +23,13 @@ in: vault
 
 object: cup
 name: a Café cup
+in: vault
+
+scenery: door
+name: the big door
+in: vault
+
+scenery: keyhole
+name: the keyhole
+desc: Too dark to see through.
 in: vault

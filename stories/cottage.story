@@ -67,3 +67,18 @@ in: cellar
 object: apple
 name: a green apple
 in: garden
+
+
+# Scenery is something a room's description mentions that the player may
+# want to look at. It is written like an object, but it can't be picked up
+# and it isn't listed under the description, which already describes it.
+
+scenery: stove
+name: the black iron stove
+desc: The stove ticks quietly as it cools. A kettle sits on top.
+in: kitchen
+
+scenery: beans
+name: the beans
+desc: Rows of runner beans climb their poles. The soil looks dry.
+in: garden

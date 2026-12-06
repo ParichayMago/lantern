@@ -29,4 +29,15 @@ in: hall
 
 object: ghost
 
+scenery: lamp
+in: hall
+
+scenery: fog
+in: inventory
+
+scenery: mist
+in: attic
+
+scenery: haze
+
 start: attic

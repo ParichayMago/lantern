@@ -1,9 +1,14 @@
 look
 i
 x note
-take lamp
+x stove
+take the iron stove
+drop stove
+take all
 take lamp
 n
+examine beans
+x stove
 take the green apple
 go east
 w
@@ -20,6 +25,7 @@ put the lamp down
 TAKE ALL.
 take all
 up
+take all
 up
 go
 go sideways

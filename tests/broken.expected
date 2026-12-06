@@ -1,7 +1,7 @@
 tests/broken.story:4: "title:" is given twice
-tests/broken.story:5: "name:" must come after a "room:" or "object:" line
+tests/broken.story:5: "name:" must come after a "room:", "object:" or "scenery:" line
 tests/broken.story:6: "north:" is an exit, so it must come after a "room:" line
-tests/broken.story:7: "in:" says where an object is, so it must come after an "object:" line
+tests/broken.story:7: "in:" says where something is, so it must come after an "object:" or "scenery:" line
 tests/broken.story:8: an indented line continues the text above it, but there is no text above this one
 tests/broken.story:9: expected "key: value"; to continue the text above, start the line with spaces
 tests/broken.story:10: unknown key "colour"
@@ -12,8 +12,12 @@ tests/broken.story:19: room "hall" is already defined on line 12
 tests/broken.story:20: room id "two words" must be a single word
 tests/broken.story:21: a room cannot have the id "inventory"; that means the things the player is carrying
 tests/broken.story:25: "in:" is given twice
-tests/broken.story:27: object "lamp" is already defined on line 23
+tests/broken.story:27: the id "lamp" is already used by the object on line 23
+tests/broken.story:32: the id "lamp" is already used by the object on line 23
 tests/broken.story:15: exit north leads to "attic", which is not a room
 tests/broken.story:24: object "lamp" is in "attic", which is not a room
 tests/broken.story:30: object "ghost" has no "in:" line saying where it is
-tests/broken.story:32: start room "attic" is not a room
+tests/broken.story:36: scenery "fog" cannot be in "inventory"; it has to be in a room
+tests/broken.story:39: scenery "mist" is in "attic", which is not a room
+tests/broken.story:41: scenery "haze" has no "in:" line saying where it is
+tests/broken.story:43: start room "attic" is not a room
