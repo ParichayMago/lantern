@@ -49,4 +49,22 @@ desc:
   |   Miller
 
   Nothing on the back.
+untouched: A calling card is wedged in the door frame.
+in: yard
+
+object: sack
+name: a sack of flour
+untouched: A sack of flour slumps against the wall,
+  split at one corner.
+
+  | (It looks heavy.)
+in: yard
+
+object: pebble
+name: a pebble
+in: yard
+
+object: rope
+name: a coil of rope
+untouched:
 in: yard

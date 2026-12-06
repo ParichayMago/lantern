@@ -21,6 +21,7 @@ w
 south
 d
 drop lamp
+look
 take brass
 take brass key
 look at brass

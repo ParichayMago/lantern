@@ -66,10 +66,15 @@ in: inventory
 
 # "words:" lists extra words the player can use for something, on top of
 # the words in its name. Here "take lantern" works as well as "take lamp".
+#
+# "untouched:" is a sentence printed for the object in its room until the
+# player first picks it up. After that it is listed as "You can see a brass
+# lamp here" wherever it is dropped.
 
 object: lamp
 name: a brass lamp
 words: lantern
+untouched: A brass lamp stands on the windowsill.
 desc: An old brass lamp with a glass chimney. It is dented, but somebody
   polishes it often.
 in: kitchen

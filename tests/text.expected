@@ -22,7 +22,32 @@ A bar line too long to fit is still wrapped, like this one:
   fourteen fifteen sixteen
 no space after the bar
 
-You can see a calling card here.
+A calling card is wedged in the door frame.
+A sack of flour slumps against the wall, split at one corner.
+
+(It looks heavy.)
+You can also see a pebble and a coil of rope here.
+Exits: north.
+
+> Mill Yard
+A cobbled yard. Over the door hangs a sign:
+   SALTREACH MILL
+  FLOUR AND MEAL
+The paint is flaking.
+
+north: this line is text, not an exit
+# and this is not a comment
+
+A bar line too long to fit is still wrapped, like this one:
+  one two three four five six seven eight nine ten eleven twelve thirteen
+  fourteen fifteen sixteen
+no space after the bar
+
+A calling card is wedged in the door frame.
+A sack of flour slumps against the wall, split at one corner.
+
+(It looks heavy.)
+You can also see a pebble and a coil of rope here.
 Exits: north.
 
 > An iron grating covers the shaft. It is rusted shut.
@@ -41,6 +66,74 @@ CLANG
   Miller
 
 Nothing on the back.
+
+> Taken.
+
+> Mill Yard
+A cobbled yard. Over the door hangs a sign:
+   SALTREACH MILL
+  FLOUR AND MEAL
+The paint is flaking.
+
+north: this line is text, not an exit
+# and this is not a comment
+
+A bar line too long to fit is still wrapped, like this one:
+  one two three four five six seven eight nine ten eleven twelve thirteen
+  fourteen fifteen sixteen
+no space after the bar
+
+A calling card is wedged in the door frame.
+You can also see a pebble and a coil of rope here.
+Exits: north.
+
+> Dropped.
+
+> Mill Yard
+A cobbled yard. Over the door hangs a sign:
+   SALTREACH MILL
+  FLOUR AND MEAL
+The paint is flaking.
+
+north: this line is text, not an exit
+# and this is not a comment
+
+A bar line too long to fit is still wrapped, like this one:
+  one two three four five six seven eight nine ten eleven twelve thirteen
+  fourteen fifteen sixteen
+no space after the bar
+
+A calling card is wedged in the door frame.
+You can also see a sack of flour, a pebble and a coil of rope here.
+Exits: north.
+
+> a calling card: taken.
+a sack of flour: taken.
+a pebble: taken.
+a coil of rope: taken.
+
+> a calling card: dropped.
+a sack of flour: dropped.
+a pebble: dropped.
+a coil of rope: dropped.
+
+> Mill Yard
+A cobbled yard. Over the door hangs a sign:
+   SALTREACH MILL
+  FLOUR AND MEAL
+The paint is flaking.
+
+north: this line is text, not an exit
+# and this is not a comment
+
+A bar line too long to fit is still wrapped, like this one:
+  one two three four five six seven eight nine ten eleven twelve thirteen
+  fourteen fifteen sixteen
+no space after the bar
+
+You can see a calling card, a sack of flour, a pebble and a coil of rope
+here.
+Exits: north.
 
 > Store
 Only a sign.

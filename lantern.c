@@ -52,6 +52,8 @@ typedef struct {
     char *id, *name, *desc;
     int line;
     char *words;  /* extra words the player may call it by, or NULL */
+    char *untouched; /* how it appears in its room until taken, or NULL */
+    bool moved;      /* the player has picked it up at some time */
     bool scenery; /* part of its room: can be examined but not taken */
     char *where;  /* id of the starting room, or "inventory" */
     int where_line;
@@ -213,7 +215,7 @@ static int find_object_id(const char *id)
 
 typedef enum {
     K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_SCENERY, K_NAME,
-    K_DESC, K_WORDS, K_IN, K_EXIT, K_NO_EXIT
+    K_DESC, K_WORDS, K_UNTOUCHED, K_IN, K_EXIT, K_NO_EXIT
 } Key;
 
 typedef struct {
@@ -245,7 +247,7 @@ static void story_error(Parser *p, int line, const char *format, ...)
 /* The keys other than exits, in the order of the Key values. */
 static const char *const key_names[] = {
     "", "title", "intro", "start", "room", "object", "scenery", "name",
-    "desc", "words", "in"
+    "desc", "words", "untouched", "in"
 };
 
 static Key classify_key(const char *key, int *dir)
@@ -303,8 +305,7 @@ static void continue_text(Parser *p, char *more)
     char *probe = copy_string(more), *key, *value;
     const char *gap = " ";
     bool bar = more[0] == '|';
-    bool breaks_allowed = p->text_key == K_TITLE || p->text_key == K_INTRO ||
-                          p->text_key == K_DESC || p->text_key == K_NO_EXIT;
+    bool breaks_allowed = p->text_key != K_NAME && p->text_key != K_WORDS;
     int dir;
     size_t len;
 
@@ -403,7 +404,8 @@ static void parse_entry(Parser *p, const char *key, const char *value)
     Key kind = classify_key(key, &dir);
     const char *name;
     bool is_text = kind == K_TITLE || kind == K_INTRO || kind == K_NAME ||
-                   kind == K_DESC || kind == K_WORDS || kind == K_NO_EXIT;
+                   kind == K_DESC || kind == K_WORDS ||
+                   kind == K_UNTOUCHED || kind == K_NO_EXIT;
 
     if (kind == K_UNKNOWN) {
         story_error(p, p->line, "unknown key \"%s\"", key);
@@ -455,6 +457,18 @@ static void parse_entry(Parser *p, const char *key, const char *value)
             story_error(p, p->line, "\"words:\" lists extra words for an "
                         "object or scenery, so it must come after an "
                         "\"object:\" or \"scenery:\" line");
+        break;
+    case K_UNTOUCHED:
+        if (!object)
+            story_error(p, p->line, "\"untouched:\" says how an object looks "
+                        "in its room before the player takes it, so it must "
+                        "come after an \"object:\" line");
+        else if (object->scenery)
+            story_error(p, p->line, "scenery is never listed in its room, so "
+                        "it cannot have \"untouched:\" text; mention it in "
+                        "the room's \"desc:\" instead");
+        else
+            start_text(p, &object->untouched, kind, value);
         break;
     case K_IN:
         if (!object) {
@@ -553,6 +567,10 @@ static void resolve_story(Parser *p)
         } else if (object->scenery) {
             story_error(p, object->where_line, "scenery \"%s\" cannot be in "
                         "\"inventory\"; it has to be in a room", object->id);
+        } else if (object->untouched) {
+            story_error(p, object->where_line, "object \"%s\" starts in "
+                        "\"inventory\", so its \"untouched:\" text would never "
+                        "be printed", object->id);
         } else {
             object->room = CARRIED;
         }
@@ -896,17 +914,27 @@ static void look(void)
     const Room *room = &story.rooms[here];
     const char *exits[DIR_COUNT];
     char *list;
-    int d, count = 0;
+    int d, i, found, count = 0;
 
     say("%s", room->name);
     if (room->desc && *room->desc)
         say("%s", room->desc);
     putchar('\n');
 
-    count = objects_in(LOOSE);
+    /* Things nobody has moved yet may have a sentence of their own. */
+    found = objects_in(LOOSE);
+    for (i = 0; i < found; i++) {
+        const Object *object = &story.objects[matches[i]];
+
+        if (object->untouched && *object->untouched && !object->moved)
+            say("%s", object->untouched);
+        else
+            matches[count++] = matches[i];
+    }
     if (count) {
         list = name_objects(matches, count, "and");
-        say("You can see %s here.", list);
+        say(count < found ? "You can also see %s here."
+                          : "You can see %s here.", list);
         free(list);
     }
 
@@ -948,6 +976,7 @@ static void examine_object(int i)
 static void take_object(int i)
 {
     story.objects[i].room = CARRIED;
+    story.objects[i].moved = true;
     say("Taken.");
 }
 
@@ -1007,6 +1036,7 @@ static void take_or_drop(char **words, int count, bool taking)
                        : "You are carrying nothing.");
         for (i = 0; i < n; i++) {
             story.objects[matches[i]].room = to;
+            story.objects[matches[i]].moved = true;
             say("%s: %s", story.objects[matches[i]].name,
                 taking ? "taken." : "dropped.");
         }

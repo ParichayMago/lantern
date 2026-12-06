@@ -84,9 +84,9 @@ The rules:
 - Every line is `key: value`. Lines that start with `#` are ignored, and
   so are blank lines, except inside text as described below.
 - A line that starts with spaces continues the text of the line above, so
-  a long description can run over several lines. This works for `title`,
-  `intro`, `name`, `desc`, `words` and `no` lines. The lines are joined
-  into one paragraph, which is wrapped to fit when it is printed.
+  a long description can run over several lines. This works for every key
+  whose value is text to print, and for `words`. The lines are joined into
+  one paragraph, which is wrapped to fit when it is printed.
 - `room:` starts a room, `object:` starts an object and `scenery:` starts
   a piece of scenery. The lines after it belong to that room, object or
   scenery, until the next one starts.
@@ -140,13 +140,38 @@ Keys for an object:
 | `name` | What the object is called, written as it should read in a sentence: `a brass lamp`, `some bread`. Without it, the id. |
 | `desc` | What the player reads when examining it. Optional. |
 | `words` | Extra words the player can call it by, separated by spaces. Optional. |
+| `untouched` | A sentence printed for the object in its room until the player first picks it up. Optional. |
 | `in` | Id of the room the object starts in, or `inventory` if the player starts out carrying it. Required. |
+
+### Objects that start somewhere particular
+
+An object lying in a room is normally listed under the description, as in
+"You can see a storm lantern here." `untouched` replaces that with a
+sentence of your own for as long as nobody has moved the object:
+
+```
+object: lantern
+name: a storm lantern
+untouched: A storm lantern hangs on a nail by the mill door.
+in: quay
+```
+
+```
+Quay
+Tarred planks run out over the mud.
+
+A storm lantern hangs on a nail by the mill door.
+Exits: south.
+```
+
+Once the player has picked the lantern up, it is listed the plain way
+wherever it is dropped, even back on the quay.
 
 ### Paragraphs and line breaks
 
-In `title`, `intro`, `desc` and `no` text, a blank line starts a new
-paragraph, and a line that starts with `|` is printed on a line of its own
-instead of being joined to the lines around it:
+In any text except `name` and `words`, a blank line starts a new paragraph,
+and a line that starts with `|` is printed on a line of its own instead of
+being joined to the lines around it:
 
 ```
 room: yard

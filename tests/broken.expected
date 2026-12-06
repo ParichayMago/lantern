@@ -16,17 +16,21 @@ tests/broken.story:23: a room cannot have the id "inventory"; that means the thi
 tests/broken.story:27: "in:" is given twice
 tests/broken.story:29: the id "lamp" is already used by the object on line 25
 tests/broken.story:34: the id "lamp" is already used by the object on line 25
-tests/broken.story:47: this room has an exit down, so it cannot also have a "no down:" line
-tests/broken.story:49: this room already has a "no up:" line
-tests/broken.story:50: this room has a "no up:" line, so it cannot also have an exit up
-tests/broken.story:52: unknown key "no sideways"
-tests/broken.story:57: "name:" text cannot have a blank line or a "|" line in it
-tests/broken.story:59: "words:" text cannot have a blank line or a "|" line in it
+tests/broken.story:46: "untouched:" says how an object looks in its room before the player takes it, so it must come after an "object:" line
+tests/broken.story:48: this room has an exit down, so it cannot also have a "no down:" line
+tests/broken.story:50: this room already has a "no up:" line
+tests/broken.story:51: this room has a "no up:" line, so it cannot also have an exit up
+tests/broken.story:53: unknown key "no sideways"
+tests/broken.story:58: "name:" text cannot have a blank line or a "|" line in it
+tests/broken.story:60: "words:" text cannot have a blank line or a "|" line in it
+tests/broken.story:62: "untouched:" is given twice
+tests/broken.story:66: scenery is never listed in its room, so it cannot have "untouched:" text; mention it in the room's "desc:" instead
 tests/broken.story:17: exit north leads to "attic", which is not a room
-tests/broken.story:51: "no east:" needs some text to print
+tests/broken.story:52: "no east:" needs some text to print
 tests/broken.story:26: object "lamp" is in "attic", which is not a room
 tests/broken.story:32: object "ghost" has no "in:" line saying where it is
 tests/broken.story:38: scenery "fog" cannot be in "inventory"; it has to be in a room
 tests/broken.story:41: scenery "mist" is in "attic", which is not a room
 tests/broken.story:43: scenery "haze" has no "in:" line saying where it is
-tests/broken.story:62: start room "attic" is not a room
+tests/broken.story:63: object "sign" starts in "inventory", so its "untouched:" text would never be printed
+tests/broken.story:69: start room "attic" is not a room

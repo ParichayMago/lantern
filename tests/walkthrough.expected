@@ -9,14 +9,14 @@ Kitchen
 A warm kitchen with a flagstone floor and a black iron stove. A door leads
 north into the garden, and worn steps go down to the cellar.
 
-You can see a brass lamp here.
+A brass lamp stands on the windowsill.
 Exits: north and down.
 
 > Kitchen
 A warm kitchen with a flagstone floor and a black iron stove. A door leads
 north into the garden, and worn steps go down to the cellar.
 
-You can see a brass lamp here.
+A brass lamp stands on the windowsill.
 Exits: north and down.
 
 > You are carrying a folded note.
@@ -87,6 +87,13 @@ You can see a brass key here.
 Exits: up.
 
 > Dropped.
+
+> Cellar
+A cool, low cellar that smells of apples and damp stone. Empty shelves line
+the walls. Steps lead back up to the kitchen.
+
+You can see a brass lamp and a brass key here.
+Exits: up.
 
 > Which do you mean: a brass lamp or a brass key?
 

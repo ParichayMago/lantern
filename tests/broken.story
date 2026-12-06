@@ -43,6 +43,7 @@ in: attic
 scenery: haze
 
 room: yard
+untouched: A yard.
 down: hall
 no down: Rusted shut.
 no up: Too high.
@@ -57,6 +58,12 @@ name: a painted
   sign
 words: board
   | notice
+untouched: A sign leans here.
+untouched: A sign leans there.
+in: inventory
+
+scenery: wall
+untouched: A wall stands here.
 in: hall
 
 start: attic

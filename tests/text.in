@@ -1,6 +1,14 @@
+look
 down
 go d
 up
 west
 x card
+take sack
+look
+drop sack
+look
+take all
+drop all
+look
 n
