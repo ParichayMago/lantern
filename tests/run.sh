@@ -1,0 +1,32 @@
+#!/bin/sh
+# Plays each test through the engine and compares what it prints with the
+# matching tests/*.expected file. Run it with "make test".
+
+cd "$(dirname "$0")/.." || exit 1
+failed=0
+
+check() {
+    name=$1
+    shift
+    if "$@" 2>&1 | diff -u "tests/$name.expected" -; then
+        echo "ok    $name"
+    else
+        echo "FAIL  $name"
+        failed=1
+    fi
+}
+
+play() {
+    ./lantern "$1" < "$2"
+}
+
+check walkthrough play stories/cottage.story tests/walkthrough.in
+check words play tests/words.story tests/words.in
+check broken ./lantern tests/broken.story
+
+if ./lantern tests/broken.story 2>/dev/null; then
+    echo "FAIL  a broken story should make lantern exit with an error"
+    failed=1
+fi
+
+exit $failed

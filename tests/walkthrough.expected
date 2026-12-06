@@ -1,0 +1,122 @@
+The Keeper's Cottage
+
+The lighthouse keeper has gone to the mainland for a few days and left you
+to mind her cottage. "Make yourself at home," she said, and pressed a note
+into your hand.
+
+Kitchen
+A warm kitchen with a flagstone floor and a black iron stove. A door leads
+north into the garden, and worn steps go down to the cellar.
+
+You can see a brass lamp here.
+Exits: north and down.
+
+> Kitchen
+A warm kitchen with a flagstone floor and a black iron stove. A door leads
+north into the garden, and worn steps go down to the cellar.
+
+You can see a brass lamp here.
+Exits: north and down.
+
+> You are carrying a folded note.
+
+> It reads: "Back on Thursday. Please water the beans."
+
+> Taken.
+
+> You already have that.
+
+> Garden
+A small walled garden, more beans than flowers. The kitchen door is to the
+south, and a tarred shed leans against the east wall.
+
+You can see a green apple here.
+Exits: south and east.
+
+> Taken.
+
+> Shed
+A cramped shed full of coiled rope and lobster pots. The only way out is
+back west to the garden.
+
+Exits: west.
+
+> Garden
+A small walled garden, more beans than flowers. The kitchen door is to the
+south, and a tarred shed leans against the east wall.
+
+Exits: south and east.
+
+> Kitchen
+A warm kitchen with a flagstone floor and a black iron stove. A door leads
+north into the garden, and worn steps go down to the cellar.
+
+Exits: north and down.
+
+> Cellar
+A cool, low cellar that smells of apples and damp stone. Empty shelves line
+the walls. Steps lead back up to the kitchen.
+
+You can see a brass key here.
+Exits: up.
+
+> Dropped.
+
+> Which do you mean: a brass lamp or a brass key?
+
+> Taken.
+
+> Which do you mean: a brass key or a brass lamp?
+
+> a folded note: dropped.
+a brass key: dropped.
+a green apple: dropped.
+
+> You aren't carrying that.
+
+> Taken.
+
+> Dropped.
+
+> a folded note: taken.
+a brass lamp: taken.
+a brass key: taken.
+a green apple: taken.
+
+> There is nothing here to take.
+
+> Kitchen
+A warm kitchen with a flagstone floor and a black iron stove. A door leads
+north into the garden, and worn steps go down to the cellar.
+
+Exits: north and down.
+
+> You can't go that way.
+
+> Go where?
+
+> I don't know which way that is.
+
+> You see nothing special about it.
+
+> You can't see that here.
+
+> You don't have that.
+
+> Take what?
+
+> I don't understand that. Type "help" to see what you can do.
+
+> Type something to do, or "help" to see what you can do.
+
+> Things you can type:
+  north, south, east, west, up, down, northeast and so on
+      (or n, s, e, w, u, d, ne ...)   walk that way
+  look (l)                            describe where you are
+  examine THING (x THING)             look closely at something
+  take THING, take all                pick something up
+  drop THING, drop all                put something down
+  inventory (i)                       list what you are carrying
+  quit (q)                            stop playing
+
+> Goodbye.

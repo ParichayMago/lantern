@@ -1,0 +1,69 @@
+# The Keeper's Cottage - a tiny example story for lantern.
+#
+# Lines that start with # are comments. Every other line is "key: value".
+# A line that starts with spaces carries on the text of the line above,
+# so long descriptions can be spread over several lines.
+
+title: The Keeper's Cottage
+intro: The lighthouse keeper has gone to the mainland for a few days and
+  left you to mind her cottage. "Make yourself at home," she said, and
+  pressed a note into your hand.
+
+# The room the player begins in. Without this line it is the first room.
+start: kitchen
+
+
+# A room starts with "room:" and an id, which is a single word that the
+# rest of the file uses to refer to it. The player never sees the id.
+# Exits name a direction and the id of the room it leads to.
+
+room: kitchen
+name: Kitchen
+desc: A warm kitchen with a flagstone floor and a black iron stove. A door
+  leads north into the garden, and worn steps go down to the cellar.
+north: garden
+down: cellar
+
+room: cellar
+name: Cellar
+desc: A cool, low cellar that smells of apples and damp stone. Empty
+  shelves line the walls. Steps lead back up to the kitchen.
+up: kitchen
+
+room: garden
+name: Garden
+desc: A small walled garden, more beans than flowers. The kitchen door is
+  to the south, and a tarred shed leans against the east wall.
+south: kitchen
+east: shed
+
+room: shed
+name: Shed
+desc: A cramped shed full of coiled rope and lobster pots. The only way
+  out is back west to the garden.
+west: garden
+
+
+# An object starts with "object:" and an id. "in:" says which room it
+# starts in, or "inventory" if the player starts out carrying it.
+# Write the name the way it should read in a sentence, with "a" or "some".
+
+object: note
+name: a folded note
+desc: It reads: "Back on Thursday. Please water the beans."
+in: inventory
+
+object: lamp
+name: a brass lamp
+desc: An old brass lamp with a glass chimney. It is dented, but somebody
+  polishes it often.
+in: kitchen
+
+object: key
+name: a brass key
+desc: A small brass key on a loop of string.
+in: cellar
+
+object: apple
+name: a green apple
+in: garden

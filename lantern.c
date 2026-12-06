@@ -1,0 +1,1002 @@
+/*
+ * lantern - a small engine for old-style text adventures.
+ *
+ * It reads a story file describing rooms, exits and objects, then lets the
+ * player walk around, look at things, and pick them up and drop them.
+ * README.md describes the story file format.
+ */
+
+#include <ctype.h>
+#include <errno.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define WRAP_WIDTH 76
+#define MAX_WORDS 16 /* most words the player may type in one command */
+#define CARRIED (-1) /* an object's room when the player is holding it */
+
+enum { DIR_COUNT = 10 };
+
+static const struct {
+    const char *name;
+    const char *abbrev;
+} directions[DIR_COUNT] = {
+    {"north", "n"},      {"south", "s"},      {"east", "e"},
+    {"west", "w"},       {"northeast", "ne"}, {"northwest", "nw"},
+    {"southeast", "se"}, {"southwest", "sw"}, {"up", "u"},
+    {"down", "d"},
+};
+
+typedef struct {
+    char *target; /* id of the room the exit leads to, NULL if no exit */
+    int line;
+    int to; /* index of that room, -1 if no exit */
+} Exit;
+
+typedef struct {
+    char *id, *name, *desc;
+    int line;
+    Exit exits[DIR_COUNT];
+} Room;
+
+typedef struct {
+    char *id, *name, *desc;
+    int line;
+    char *where; /* id of the starting room, or "inventory" */
+    int where_line;
+    int room; /* index of the room it is in now, or CARRIED */
+} Object;
+
+static struct {
+    char *title, *intro;
+    char *start;
+    int start_line;
+    Room *rooms;
+    int room_count;
+    Object *objects;
+    int object_count;
+} story;
+
+static int here;     /* index of the room the player is in */
+static int *matches; /* scratch space for find_objects, one per object */
+
+/* ---------------------------------------------------------------- helpers */
+
+static void *xrealloc(void *p, size_t size)
+{
+    p = realloc(p, size ? size : 1);
+    if (!p) {
+        fputs("lantern: out of memory\n", stderr);
+        exit(1);
+    }
+    return p;
+}
+
+static char *copy_string(const char *s)
+{
+    return strcpy(xrealloc(NULL, strlen(s) + 1), s);
+}
+
+/* Reads one line of any length, without its newline. NULL at end of file. */
+static char *read_line(FILE *f)
+{
+    size_t size = 128, len = 0;
+    char *line = xrealloc(NULL, size);
+    int c;
+
+    while ((c = fgetc(f)) != EOF && c != '\n') {
+        if (len + 1 == size)
+            line = xrealloc(line, size *= 2);
+        line[len++] = (char)c;
+    }
+    if (c == EOF && len == 0) {
+        free(line);
+        return NULL;
+    }
+    line[len] = '\0';
+    return line;
+}
+
+/* Removes white space from both ends of s, in place. */
+static char *trim(char *s)
+{
+    char *end;
+
+    while (isspace((unsigned char)*s))
+        s++;
+    end = s + strlen(s);
+    while (end > s && isspace((unsigned char)end[-1]))
+        end--;
+    *end = '\0';
+    return s;
+}
+
+/* Letters, digits, ' and - make up words; so do the bytes of UTF-8 text. */
+static bool is_word_char(char c)
+{
+    unsigned char u = (unsigned char)c;
+
+    return isalnum(u) || u >= 0x80 || u == '\'' || u == '-';
+}
+
+/* True if the len characters at text spell the lower-case word, in any case. */
+static bool same_word(const char *word, const char *text, size_t len)
+{
+    size_t i;
+
+    if (strlen(word) != len)
+        return false;
+    for (i = 0; i < len; i++)
+        if (tolower((unsigned char)text[i]) != (unsigned char)word[i])
+            return false;
+    return true;
+}
+
+static bool is_article(const char *text, size_t len)
+{
+    return same_word("a", text, len) || same_word("an", text, len) ||
+           same_word("the", text, len) || same_word("some", text, len);
+}
+
+/* Steps through the words of a piece of text. NULL when there are no more. */
+static const char *next_word(const char **cursor, size_t *len)
+{
+    const char *p = *cursor;
+
+    while (*p && !is_word_char(*p))
+        p++;
+    if (!*p)
+        return NULL;
+    *len = 0;
+    while (is_word_char(p[*len]))
+        (*len)++;
+    *cursor = p + *len;
+    return p;
+}
+
+static int find_direction(const char *word, bool allow_abbrev)
+{
+    int i;
+
+    for (i = 0; i < DIR_COUNT; i++)
+        if (strcmp(word, directions[i].name) == 0 ||
+            (allow_abbrev && strcmp(word, directions[i].abbrev) == 0))
+            return i;
+    return -1;
+}
+
+static int find_room(const char *id)
+{
+    int i;
+
+    for (i = 0; i < story.room_count; i++)
+        if (strcmp(story.rooms[i].id, id) == 0)
+            return i;
+    return -1;
+}
+
+static int find_object_id(const char *id)
+{
+    int i;
+
+    for (i = 0; i < story.object_count; i++)
+        if (strcmp(story.objects[i].id, id) == 0)
+            return i;
+    return -1;
+}
+
+/* ----------------------------------------------------- loading the story */
+
+typedef enum {
+    K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_NAME, K_DESC,
+    K_IN, K_EXIT
+} Key;
+
+typedef struct {
+    const char *path;
+    int line;
+    int errors;
+    enum { TOP, IN_ROOM, IN_OBJECT } block;
+    char **text; /* the text an indented line would continue, if any */
+} Parser;
+
+static void story_error(Parser *p, int line, const char *format, ...)
+{
+    va_list args;
+
+    if (line > 0)
+        fprintf(stderr, "%s:%d: ", p->path, line);
+    else
+        fprintf(stderr, "%s: ", p->path);
+    va_start(args, format);
+    vfprintf(stderr, format, args);
+    va_end(args);
+    fputc('\n', stderr);
+    p->errors++;
+}
+
+static Key classify_key(const char *key, int *dir)
+{
+    static const char *const names[] = {
+        "", "title", "intro", "start", "room", "object", "name", "desc", "in"
+    };
+    int i;
+
+    for (i = 1; i < (int)(sizeof names / sizeof names[0]); i++)
+        if (strcmp(key, names[i]) == 0)
+            return (Key)i;
+    *dir = find_direction(key, false);
+    return *dir >= 0 ? K_EXIT : K_UNKNOWN;
+}
+
+/* Splits "key: value" in place. Returns false if the line has no colon. */
+static bool split_entry(char *line, char **key, char **value)
+{
+    char *colon = strchr(line, ':'), *c;
+
+    if (!colon)
+        return false;
+    *colon = '\0';
+    *key = trim(line);
+    for (c = *key; *c; c++)
+        *c = (char)tolower((unsigned char)*c);
+    *value = trim(colon + 1);
+    return true;
+}
+
+static void start_text(Parser *p, char **field, const char *key,
+                       const char *value)
+{
+    if (*field) {
+        story_error(p, p->line, "\"%s:\" is given twice", key);
+        free(*field);
+    }
+    *field = copy_string(value);
+    p->text = field;
+}
+
+static void continue_text(Parser *p, char *more)
+{
+    char *probe = copy_string(more), *key, *value;
+    int dir;
+    size_t len;
+
+    /* An indented "north: hall" would silently become part of a description. */
+    if (split_entry(probe, &key, &value) && classify_key(key, &dir)) {
+        story_error(p, p->line,
+                    "this line starts with \"%s:\" but is indented, which "
+                    "would make it part of the text above; remove the "
+                    "indentation", key);
+    } else if (!p->text) {
+        story_error(p, p->line,
+                    "an indented line continues the text above it, but "
+                    "there is no text above this one");
+    } else {
+        len = strlen(*p->text);
+        *p->text = xrealloc(*p->text, len + strlen(more) + 2);
+        if (len)
+            (*p->text)[len++] = ' ';
+        strcpy(*p->text + len, more);
+    }
+    free(probe);
+}
+
+static void add_room(Parser *p, const char *id)
+{
+    Room *room;
+    int old = find_room(id);
+
+    if (strpbrk(id, " \t"))
+        story_error(p, p->line, "room id \"%s\" must be a single word", id);
+    else if (strcmp(id, "inventory") == 0)
+        story_error(p, p->line, "a room cannot have the id \"inventory\"; "
+                    "that means the things the player is carrying");
+    else if (old >= 0)
+        story_error(p, p->line, "room \"%s\" is already defined on line %d",
+                    id, story.rooms[old].line);
+
+    story.rooms = xrealloc(
+        story.rooms, ((size_t)story.room_count + 1) * sizeof *story.rooms);
+    room = &story.rooms[story.room_count++];
+    memset(room, 0, sizeof *room);
+    room->id = copy_string(id);
+    room->line = p->line;
+    p->block = IN_ROOM;
+}
+
+static void add_object(Parser *p, const char *id)
+{
+    Object *object;
+    int old = find_object_id(id);
+
+    if (strpbrk(id, " \t"))
+        story_error(p, p->line, "object id \"%s\" must be a single word", id);
+    else if (old >= 0)
+        story_error(p, p->line, "object \"%s\" is already defined on line %d",
+                    id, story.objects[old].line);
+
+    story.objects = xrealloc(
+        story.objects,
+        ((size_t)story.object_count + 1) * sizeof *story.objects);
+    object = &story.objects[story.object_count++];
+    memset(object, 0, sizeof *object);
+    object->id = copy_string(id);
+    object->line = p->line;
+    p->block = IN_OBJECT;
+}
+
+static void parse_entry(Parser *p, const char *key, const char *value)
+{
+    Room *room =
+        p->block == IN_ROOM ? &story.rooms[story.room_count - 1] : NULL;
+    Object *object =
+        p->block == IN_OBJECT ? &story.objects[story.object_count - 1] : NULL;
+    int dir;
+    Key kind = classify_key(key, &dir);
+    bool is_text =
+        kind == K_TITLE || kind == K_INTRO || kind == K_NAME || kind == K_DESC;
+
+    if (kind == K_UNKNOWN) {
+        story_error(p, p->line, "unknown key \"%s\"", key);
+        return;
+    }
+    /* Text may start on the next line, indented; everything else may not. */
+    if (!*value && !is_text) {
+        story_error(p, p->line, "\"%s:\" needs a value", key);
+        return;
+    }
+
+    switch (kind) {
+    case K_TITLE:
+        start_text(p, &story.title, key, value);
+        break;
+    case K_INTRO:
+        start_text(p, &story.intro, key, value);
+        break;
+    case K_START:
+        if (story.start)
+            story_error(p, p->line, "\"start:\" is given twice");
+        free(story.start);
+        story.start = copy_string(value);
+        story.start_line = p->line;
+        break;
+    case K_ROOM:
+        add_room(p, value);
+        break;
+    case K_OBJECT:
+        add_object(p, value);
+        break;
+    case K_NAME:
+    case K_DESC:
+        if (room)
+            start_text(p, kind == K_NAME ? &room->name : &room->desc, key,
+                       value);
+        else if (object)
+            start_text(p, kind == K_NAME ? &object->name : &object->desc, key,
+                       value);
+        else
+            story_error(p, p->line, "\"%s:\" must come after a \"room:\" or "
+                        "\"object:\" line", key);
+        break;
+    case K_IN:
+        if (!object) {
+            story_error(p, p->line, "\"in:\" says where an object is, so it "
+                        "must come after an \"object:\" line");
+        } else if (object->where) {
+            story_error(p, p->line, "\"in:\" is given twice");
+        } else {
+            object->where = copy_string(value);
+            object->where_line = p->line;
+        }
+        break;
+    case K_EXIT:
+        if (!room) {
+            story_error(p, p->line, "\"%s:\" is an exit, so it must come "
+                        "after a \"room:\" line", key);
+        } else if (room->exits[dir].target) {
+            story_error(p, p->line, "this room already has an exit %s", key);
+        } else {
+            room->exits[dir].target = copy_string(value);
+            room->exits[dir].line = p->line;
+        }
+        break;
+    case K_UNKNOWN:
+        break;
+    }
+}
+
+/* Turns the room ids used by exits, objects and "start:" into indices. */
+static void resolve_story(Parser *p)
+{
+    int i, d;
+
+    if (story.room_count == 0) {
+        story_error(p, 0, "the story has no rooms");
+        return;
+    }
+    for (i = 0; i < story.room_count; i++) {
+        Room *room = &story.rooms[i];
+
+        if (!room->name || !*room->name) {
+            free(room->name);
+            room->name = copy_string(room->id);
+        }
+        for (d = 0; d < DIR_COUNT; d++) {
+            Exit *way = &room->exits[d];
+
+            way->to = way->target ? find_room(way->target) : -1;
+            if (way->target && way->to < 0)
+                story_error(p, way->line,
+                            "exit %s leads to \"%s\", which is not a room",
+                            directions[d].name, way->target);
+        }
+    }
+    for (i = 0; i < story.object_count; i++) {
+        Object *object = &story.objects[i];
+
+        if (!object->name || !*object->name) {
+            free(object->name);
+            object->name = copy_string(object->id);
+        }
+        if (!object->where) {
+            story_error(p, object->line, "object \"%s\" has no \"in:\" line "
+                        "saying where it is", object->id);
+        } else if (strcmp(object->where, "inventory") == 0) {
+            object->room = CARRIED;
+        } else {
+            object->room = find_room(object->where);
+            if (object->room < 0)
+                story_error(p, object->where_line,
+                            "object \"%s\" is in \"%s\", which is not a room",
+                            object->id, object->where);
+        }
+    }
+    here = 0;
+    if (story.start) {
+        here = find_room(story.start);
+        if (here < 0)
+            story_error(p, story.start_line,
+                        "start room \"%s\" is not a room", story.start);
+    }
+}
+
+/* Loads the story file, or explains what is wrong with it and exits. */
+static void load_story(const char *path)
+{
+    Parser parser = {0};
+    Parser *p = &parser;
+    FILE *file = fopen(path, "r");
+    char *line;
+
+    if (!file) {
+        fprintf(stderr, "lantern: cannot open %s: %s\n", path, strerror(errno));
+        exit(1);
+    }
+    p->path = path;
+
+    while ((line = read_line(file)) != NULL) {
+        char *s = line, *key, *value;
+        bool indented;
+
+        p->line++;
+        if (p->line == 1 && strncmp(s, "\xEF\xBB\xBF", 3) == 0)
+            s += 3; /* byte order mark left by some editors */
+        indented = isspace((unsigned char)*s);
+        s = trim(s);
+
+        if (*s == '\0' || *s == '#') {
+            /* blank line or comment */
+        } else if (indented) {
+            continue_text(p, s);
+        } else {
+            p->text = NULL;
+            if (split_entry(s, &key, &value))
+                parse_entry(p, key, value);
+            else
+                story_error(p, p->line, "expected \"key: value\"; to continue "
+                            "the text above, start the line with spaces");
+        }
+        free(line);
+    }
+    if (ferror(file)) {
+        fprintf(stderr, "lantern: cannot read %s: %s\n", path, strerror(errno));
+        exit(1);
+    }
+    fclose(file);
+
+    resolve_story(p);
+    if (p->errors)
+        exit(1);
+    matches = xrealloc(NULL, (size_t)story.object_count * sizeof *matches);
+}
+
+/* ------------------------------------------------------------- the game */
+
+static void print_wrapped(const char *text)
+{
+    size_t column = 0;
+
+    while (*text) {
+        size_t len = strcspn(text, " \n");
+
+        if (len) {
+            if (column && column + 1 + len > WRAP_WIDTH) {
+                putchar('\n');
+                column = 0;
+            }
+            if (column) {
+                putchar(' ');
+                column++;
+            }
+            fwrite(text, 1, len, stdout);
+            column += len;
+            text += len;
+        }
+        if (*text == '\n') {
+            putchar('\n');
+            column = 0;
+        }
+        if (*text)
+            text++;
+    }
+    if (column)
+        putchar('\n');
+}
+
+/* printf, but word-wrapped and followed by a newline. */
+static void say(const char *format, ...)
+{
+    va_list args, again;
+    char *text;
+    int len;
+
+    va_start(args, format);
+    va_copy(again, args);
+    len = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+    text = xrealloc(NULL, (size_t)len + 1);
+    vsnprintf(text, (size_t)len + 1, format, again);
+    va_end(again);
+    print_wrapped(text);
+    free(text);
+}
+
+/* Joins items as "a, b and c" (or "... or c"). The caller frees the result. */
+static char *join_list(const char **items, int count, const char *last)
+{
+    size_t size = 1;
+    char *out;
+    int i;
+
+    for (i = 0; i < count; i++)
+        size += strlen(items[i]) + strlen(last) + 2;
+    out = xrealloc(NULL, size);
+    out[0] = '\0';
+    for (i = 0; i < count; i++) {
+        if (i > 0 && i == count - 1)
+            sprintf(out + strlen(out), " %s ", last);
+        else if (i > 0)
+            strcat(out, ", ");
+        strcat(out, items[i]);
+    }
+    return out;
+}
+
+/* Names the given objects as a list. The caller frees the result. */
+static char *name_objects(const int *indices, int count, const char *last)
+{
+    const char **names = xrealloc(NULL, (size_t)count * sizeof *names);
+    char *list;
+    int i;
+
+    for (i = 0; i < count; i++)
+        names[i] = story.objects[indices[i]].name;
+    list = join_list(names, count, last);
+    free(names);
+    return list;
+}
+
+/* Lists the objects in a room (or CARRIED) into matches. Returns how many. */
+static int objects_in(int room)
+{
+    int i, count = 0;
+
+    for (i = 0; i < story.object_count; i++)
+        if (story.objects[i].room == room)
+            matches[count++] = i;
+    return count;
+}
+
+/*
+ * How well the player's words describe an object: 2 if they are its whole
+ * name or its id, 1 if they are part of its name, 0 if they don't fit.
+ */
+static int describes(char **words, int count, const Object *object)
+{
+    const char *cursor, *word;
+    size_t len;
+    int i, name_words = 0;
+
+    if (count == 1 && same_word(words[0], object->id, strlen(object->id)))
+        return 2;
+
+    cursor = object->name;
+    while ((word = next_word(&cursor, &len)) != NULL)
+        if (!is_article(word, len))
+            name_words++;
+
+    for (i = 0; i < count; i++) {
+        bool found = false;
+
+        cursor = object->name;
+        while (!found && (word = next_word(&cursor, &len)) != NULL)
+            found = same_word(words[i], word, len);
+        if (!found)
+            return 0;
+    }
+    return count == name_words ? 2 : 1;
+}
+
+/*
+ * Finds the objects in a room (or CARRIED) that the words describe best,
+ * adding their indices to matches after the `found` already there.
+ * `best` carries the best score so far between calls.
+ */
+static int find_objects(char **words, int count, int room, int found,
+                        int *best)
+{
+    int i;
+
+    for (i = 0; i < story.object_count; i++) {
+        int score;
+
+        if (story.objects[i].room != room)
+            continue;
+        score = describes(words, count, &story.objects[i]);
+        if (score > *best) {
+            *best = score;
+            found = 0;
+        }
+        if (score && score == *best)
+            matches[found++] = i;
+    }
+    return found;
+}
+
+enum { NOTHING = -1, UNCLEAR = -2 };
+
+/*
+ * Works out which single object the player means, looking in the current
+ * room, among the things carried, or both. Returns its index, NOTHING if
+ * no object fits, or UNCLEAR after asking the player to be more specific.
+ */
+static int pick_object(char **words, int count, bool in_room, bool carried)
+{
+    int found = 0, best = 0;
+    char *list;
+
+    if (carried)
+        found = find_objects(words, count, CARRIED, found, &best);
+    if (in_room)
+        found = find_objects(words, count, here, found, &best);
+    if (found == 0)
+        return NOTHING;
+    if (found == 1)
+        return matches[0];
+    list = name_objects(matches, found, "or");
+    say("Which do you mean: %s?", list);
+    free(list);
+    return UNCLEAR;
+}
+
+static void look(void)
+{
+    const Room *room = &story.rooms[here];
+    const char *exits[DIR_COUNT];
+    char *list;
+    int d, count = 0;
+
+    say("%s", room->name);
+    if (room->desc && *room->desc)
+        say("%s", room->desc);
+    putchar('\n');
+
+    count = objects_in(here);
+    if (count) {
+        list = name_objects(matches, count, "and");
+        say("You can see %s here.", list);
+        free(list);
+    }
+
+    count = 0;
+    for (d = 0; d < DIR_COUNT; d++)
+        if (room->exits[d].to >= 0)
+            exits[count++] = directions[d].name;
+    if (count) {
+        list = join_list(exits, count, "and");
+        say("Exits: %s.", list);
+        free(list);
+    } else {
+        say("There are no exits.");
+    }
+}
+
+static void go(int dir)
+{
+    int to = story.rooms[here].exits[dir].to;
+
+    if (to < 0) {
+        say("You can't go that way.");
+        return;
+    }
+    here = to;
+    look();
+}
+
+static void examine(char **words, int count)
+{
+    const Object *object;
+    int i;
+
+    if (count == 0) {
+        say("Examine what?");
+        return;
+    }
+    i = pick_object(words, count, true, true);
+    if (i == NOTHING)
+        say("You can't see that here.");
+    if (i < 0)
+        return;
+    object = &story.objects[i];
+    if (object->desc && *object->desc)
+        say("%s", object->desc);
+    else
+        say("You see nothing special about it.");
+}
+
+static void inventory(void)
+{
+    int count = objects_in(CARRIED);
+    char *list;
+
+    if (count == 0) {
+        say("You are carrying nothing.");
+        return;
+    }
+    list = name_objects(matches, count, "and");
+    say("You are carrying %s.", list);
+    free(list);
+}
+
+/* Takes things from the room, or drops things into it. */
+static void take_or_drop(char **words, int count, bool taking)
+{
+    int from = taking ? here : CARRIED;
+    int to = taking ? CARRIED : here;
+    int i, n, best = 0;
+
+    if (count == 0) {
+        say(taking ? "Take what?" : "Drop what?");
+        return;
+    }
+
+    if (count == 1 && (strcmp(words[0], "all") == 0 ||
+                       strcmp(words[0], "everything") == 0)) {
+        n = objects_in(from);
+        if (n == 0)
+            say(taking ? "There is nothing here to take."
+                       : "You are carrying nothing.");
+        for (i = 0; i < n; i++) {
+            story.objects[matches[i]].room = to;
+            say("%s: %s", story.objects[matches[i]].name,
+                taking ? "taken." : "dropped.");
+        }
+        return;
+    }
+
+    i = pick_object(words, count, taking, !taking);
+    if (i == UNCLEAR)
+        return;
+    if (i == NOTHING) {
+        /* Is it in the other place: already carried, or lying in the room? */
+        if (find_objects(words, count, to, 0, &best))
+            say(taking ? "You already have that."
+                       : "You aren't carrying that.");
+        else
+            say(taking ? "You can't see that here." : "You don't have that.");
+        return;
+    }
+    story.objects[i].room = to;
+    say(taking ? "Taken." : "Dropped.");
+}
+
+static void help(void)
+{
+    fputs("Things you can type:\n"
+          "  north, south, east, west, up, down, northeast and so on\n"
+          "      (or n, s, e, w, u, d, ne ...)   walk that way\n"
+          "  look (l)                            describe where you are\n"
+          "  examine THING (x THING)             look closely at something\n"
+          "  take THING, take all                pick something up\n"
+          "  drop THING, drop all                put something down\n"
+          "  inventory (i)                       list what you are carrying\n"
+          "  quit (q)                            stop playing\n",
+          stdout);
+}
+
+/*
+ * Splits what the player typed into lower-case words, in place, leaving out
+ * "the", "a" and the like. Returns the number of words, or -1 if there are
+ * more than MAX_WORDS.
+ */
+static int split_words(char *line, char **words)
+{
+    char *p = line;
+    int count = 0;
+
+    for (;;) {
+        char *word;
+
+        while (*p && !is_word_char(*p))
+            p++;
+        if (!*p)
+            return count;
+        word = p;
+        for (; is_word_char(*p); p++)
+            *p = (char)tolower((unsigned char)*p);
+        if (*p)
+            *p++ = '\0';
+        if (is_article(word, strlen(word)))
+            continue;
+        if (count == MAX_WORDS)
+            return -1;
+        words[count++] = word;
+    }
+}
+
+/*
+ * Removes a particle such as the "up" of "pick up lamp" or "pick lamp up".
+ * Returns false if it isn't there.
+ */
+static bool remove_particle(char **words, int *count, const char *particle)
+{
+    if (*count > 0 && strcmp(words[0], particle) == 0)
+        memmove(words, words + 1, (size_t)(*count - 1) * sizeof *words);
+    else if (*count == 0 || strcmp(words[*count - 1], particle) != 0)
+        return false;
+    (*count)--;
+    return true;
+}
+
+typedef enum {
+    V_UNKNOWN, V_GO, V_LOOK, V_EXAMINE, V_TAKE, V_DROP, V_PICK, V_PUT,
+    V_INVENTORY, V_HELP, V_QUIT
+} Verb;
+
+static Verb find_verb(const char *word)
+{
+    static const struct {
+        const char *word;
+        Verb verb;
+    } verbs[] = {
+        {"go", V_GO},          {"walk", V_GO},          {"look", V_LOOK},
+        {"l", V_LOOK},         {"examine", V_EXAMINE},  {"x", V_EXAMINE},
+        {"inspect", V_EXAMINE}, {"take", V_TAKE},       {"get", V_TAKE},
+        {"grab", V_TAKE},      {"drop", V_DROP},        {"pick", V_PICK},
+        {"put", V_PUT},        {"inventory", V_INVENTORY},
+        {"inv", V_INVENTORY},  {"i", V_INVENTORY},      {"help", V_HELP},
+        {"quit", V_QUIT},      {"q", V_QUIT},
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof verbs / sizeof verbs[0]; i++)
+        if (strcmp(word, verbs[i].word) == 0)
+            return verbs[i].verb;
+    return V_UNKNOWN;
+}
+
+/* Carries out one line typed by the player. Returns false to stop playing. */
+static bool obey(char *line)
+{
+    char *words[MAX_WORDS], **rest = words + 1;
+    int count = split_words(line, words), n = count - 1, dir;
+    Verb verb;
+
+    if (count < 0) {
+        say("That is too many words for me.");
+        return true;
+    }
+    if (count == 0) {
+        say("Type something to do, or \"help\" to see what you can do.");
+        return true;
+    }
+    if (count == 1 && (dir = find_direction(words[0], true)) >= 0) {
+        go(dir);
+        return true;
+    }
+
+    verb = find_verb(words[0]);
+    if (verb == V_PICK)
+        verb = remove_particle(rest, &n, "up") ? V_TAKE : V_UNKNOWN;
+    else if (verb == V_PUT)
+        verb = remove_particle(rest, &n, "down") ? V_DROP : V_UNKNOWN;
+
+    switch (verb) {
+    case V_GO:
+        if (n == 0)
+            say("Go where?");
+        else if (n == 1 && (dir = find_direction(rest[0], true)) >= 0)
+            go(dir);
+        else
+            say("I don't know which way that is.");
+        break;
+    case V_LOOK:
+        if (n == 0 || (n == 1 && strcmp(rest[0], "around") == 0))
+            look();
+        else if (strcmp(rest[0], "at") == 0)
+            examine(rest + 1, n - 1);
+        else
+            examine(rest, n);
+        break;
+    case V_EXAMINE:
+        examine(rest, n);
+        break;
+    case V_TAKE:
+        take_or_drop(rest, n, true);
+        break;
+    case V_DROP:
+        take_or_drop(rest, n, false);
+        break;
+    case V_INVENTORY:
+        inventory();
+        break;
+    case V_HELP:
+        help();
+        break;
+    case V_QUIT:
+        say("Goodbye.");
+        return false;
+    default:
+        say("I don't understand that. Type \"help\" to see what you can do.");
+        break;
+    }
+    return true;
+}
+
+int main(int argc, char **argv)
+{
+    char *line;
+    bool playing = true;
+
+    if (argc != 2) {
+        fputs("usage: lantern STORY-FILE\n", stderr);
+        return 2;
+    }
+    load_story(argv[1]);
+
+    if (story.title && *story.title) {
+        say("%s", story.title);
+        putchar('\n');
+    }
+    if (story.intro && *story.intro) {
+        say("%s", story.intro);
+        putchar('\n');
+    }
+    look();
+
+    while (playing) {
+        fputs("\n> ", stdout);
+        fflush(stdout);
+        line = read_line(stdin);
+        if (!line) {
+            putchar('\n');
+            break;
+        }
+        playing = obey(line);
+        free(line);
+    }
+    return 0;
+}
