@@ -76,11 +76,12 @@ in: kitchen
 
 The rules:
 
-- Every line is `key: value`. Blank lines are ignored, and so are lines
-  that start with `#`.
+- Every line is `key: value`. Lines that start with `#` are ignored, and
+  so are blank lines, except inside text as described below.
 - A line that starts with spaces continues the text of the line above, so
   a long description can run over several lines. This works for `title`,
-  `intro`, `name`, `desc` and `words`.
+  `intro`, `name`, `desc` and `words`. The lines are joined into one
+  paragraph, which is wrapped to fit when it is printed.
 - `room:` starts a room, `object:` starts an object and `scenery:` starts
   a piece of scenery. The lines after it belong to that room, object or
   scenery, until the next one starts.
@@ -115,6 +116,37 @@ Keys for an object:
 | `desc` | What the player reads when examining it. Optional. |
 | `words` | Extra words the player can call it by, separated by spaces. Optional. |
 | `in` | Id of the room the object starts in, or `inventory` if the player starts out carrying it. Required. |
+
+### Paragraphs and line breaks
+
+In `title`, `intro` and `desc` text, a blank line starts a new paragraph,
+and a line that starts with `|` is printed on a line of its own instead of
+being joined to the lines around it:
+
+```
+room: yard
+name: Mill Yard
+desc: A cobbled yard, slick with spray.
+
+  Over the door hangs a sign:
+  |    SALTREACH MILL
+  |   FLOUR AND MEAL
+  The paint is flaking.
+```
+
+```
+Mill Yard
+A cobbled yard, slick with spray.
+
+Over the door hangs a sign:
+   SALTREACH MILL
+  FLOUR AND MEAL
+The paint is flaking.
+```
+
+Like other text lines, a `|` line has to be indented. One space after the
+`|` is dropped and any more are kept, so they can be used to indent or
+centre the line. A `|` with nothing after it prints an empty line.
 
 ### Scenery
 

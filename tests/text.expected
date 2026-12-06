@@ -1,0 +1,38 @@
+Saltreach
+A Tide Mill Story
+
+The first paragraph of the intro is long enough that it has to be wrapped
+when it is printed, and it carries on over three lines of the story file.
+
+The second paragraph.
+
+The third paragraph, after two blank lines and a comment.
+
+Mill Yard
+A cobbled yard. Over the door hangs a sign:
+   SALTREACH MILL
+  FLOUR AND MEAL
+The paint is flaking.
+
+north: this line is text, not an exit
+# and this is not a comment
+
+A bar line too long to fit is still wrapped, like this one:
+  one two three four five six seven eight nine ten eleven twelve thirteen
+fourteen fifteen sixteen
+no space after the bar
+
+You can see a calling card here.
+Exits: north.
+
+>   J. Pell
+  Miller
+
+Nothing on the back.
+
+> Store
+Only a sign.
+
+Exits: south.
+
+> 

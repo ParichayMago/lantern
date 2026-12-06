@@ -15,10 +15,12 @@ tests/broken.story:22: a room cannot have the id "inventory"; that means the thi
 tests/broken.story:26: "in:" is given twice
 tests/broken.story:28: the id "lamp" is already used by the object on line 24
 tests/broken.story:33: the id "lamp" is already used by the object on line 24
+tests/broken.story:47: "name:" text cannot have a blank line or a "|" line in it; only "title:", "intro:" and "desc:" can
+tests/broken.story:49: "words:" text cannot have a blank line or a "|" line in it; only "title:", "intro:" and "desc:" can
 tests/broken.story:16: exit north leads to "attic", which is not a room
 tests/broken.story:25: object "lamp" is in "attic", which is not a room
 tests/broken.story:31: object "ghost" has no "in:" line saying where it is
 tests/broken.story:37: scenery "fog" cannot be in "inventory"; it has to be in a room
 tests/broken.story:40: scenery "mist" is in "attic", which is not a room
 tests/broken.story:42: scenery "haze" has no "in:" line saying where it is
-tests/broken.story:44: start room "attic" is not a room
+tests/broken.story:52: start room "attic" is not a room

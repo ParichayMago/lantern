@@ -215,7 +215,10 @@ typedef struct {
     int line;
     int errors;
     enum { TOP, IN_ROOM, IN_OBJECT } block;
-    char **text; /* the text an indented line would continue, if any */
+    char **text;     /* the text an indented line would continue, if any */
+    Key text_key;    /* which key that text belongs to */
+    bool blank_seen; /* a blank line has come since that text's last line */
+    bool after_bar;  /* that text's last line was a "|" line */
 } Parser;
 
 static void story_error(Parser *p, int line, const char *format, ...)
@@ -233,17 +236,19 @@ static void story_error(Parser *p, int line, const char *format, ...)
     p->errors++;
 }
 
+/* The keys other than exits, in the order of the Key values. */
+static const char *const key_names[] = {
+    "", "title", "intro", "start", "room", "object", "scenery", "name",
+    "desc", "words", "in"
+};
+
 static Key classify_key(const char *key, int *dir)
 {
-    static const char *const names[] = {
-        "", "title", "intro", "start", "room", "object", "scenery", "name",
-        "desc", "words", "in"
-    };
     int i;
 
     *dir = -1;
-    for (i = 1; i < (int)(sizeof names / sizeof names[0]); i++)
-        if (strcmp(key, names[i]) == 0)
+    for (i = 1; i < (int)(sizeof key_names / sizeof key_names[0]); i++)
+        if (strcmp(key, key_names[i]) == 0)
             return (Key)i;
     *dir = find_direction(key, false);
     return *dir >= 0 ? K_EXIT : K_UNKNOWN;
@@ -264,25 +269,34 @@ static bool split_entry(char *line, char **key, char **value)
     return true;
 }
 
-static void start_text(Parser *p, char **field, const char *key,
-                       const char *value)
+static void start_text(Parser *p, char **field, Key key, const char *value)
 {
     if (*field) {
-        story_error(p, p->line, "\"%s:\" is given twice", key);
+        story_error(p, p->line, "\"%s:\" is given twice", key_names[key]);
         free(*field);
     }
     *field = copy_string(value);
     p->text = field;
+    p->text_key = key;
 }
 
+/*
+ * Adds an indented line to the text above it. Lines are joined with a
+ * space, except that a blank line before this one starts a new paragraph
+ * and a line starting with "|" is kept as a line of its own.
+ */
 static void continue_text(Parser *p, char *more)
 {
     char *probe = copy_string(more), *key, *value;
+    const char *gap = " ";
+    bool bar = more[0] == '|';
+    bool breaks_allowed = p->text_key == K_TITLE || p->text_key == K_INTRO ||
+                          p->text_key == K_DESC;
     int dir;
     size_t len;
 
     /* An indented "north: hall" would silently become part of a description. */
-    if (split_entry(probe, &key, &value) && classify_key(key, &dir)) {
+    if (!bar && split_entry(probe, &key, &value) && classify_key(key, &dir)) {
         story_error(p, p->line,
                     "this line starts with \"%s:\" but is indented, which "
                     "would make it part of the text above; remove the "
@@ -292,12 +306,25 @@ static void continue_text(Parser *p, char *more)
                     "an indented line continues the text above it, but "
                     "there is no text above this one");
     } else {
+        if (bar)
+            more += more[1] == ' ' ? 2 : 1;
         len = strlen(*p->text);
-        *p->text = xrealloc(*p->text, len + strlen(more) + 2);
-        if (len)
-            (*p->text)[len++] = ' ';
-        strcpy(*p->text + len, more);
+        if ((bar || p->blank_seen) && !breaks_allowed)
+            story_error(p, p->line,
+                        "\"%s:\" text cannot have a blank line or a \"|\" "
+                        "line in it; only \"title:\", \"intro:\" and "
+                        "\"desc:\" can", key_names[p->text_key]);
+        else if (len == 0)
+            gap = "";
+        else if (p->blank_seen)
+            gap = "\n\n";
+        else if (bar || p->after_bar)
+            gap = "\n";
+        *p->text = xrealloc(*p->text, len + strlen(gap) + strlen(more) + 1);
+        sprintf(*p->text + len, "%s%s", gap, more);
+        p->after_bar = bar;
     }
+    p->blank_seen = false;
     free(probe);
 }
 
@@ -377,10 +404,10 @@ static void parse_entry(Parser *p, const char *key, const char *value)
 
     switch (kind) {
     case K_TITLE:
-        start_text(p, &story.title, key, value);
+        start_text(p, &story.title, kind, value);
         break;
     case K_INTRO:
-        start_text(p, &story.intro, key, value);
+        start_text(p, &story.intro, kind, value);
         break;
     case K_START:
         if (story.start)
@@ -399,18 +426,18 @@ static void parse_entry(Parser *p, const char *key, const char *value)
     case K_NAME:
     case K_DESC:
         if (room)
-            start_text(p, kind == K_NAME ? &room->name : &room->desc, key,
+            start_text(p, kind == K_NAME ? &room->name : &room->desc, kind,
                        value);
         else if (object)
-            start_text(p, kind == K_NAME ? &object->name : &object->desc, key,
-                       value);
+            start_text(p, kind == K_NAME ? &object->name : &object->desc,
+                       kind, value);
         else
             story_error(p, p->line, "\"%s:\" must come after a \"room:\", "
                         "\"object:\" or \"scenery:\" line", key);
         break;
     case K_WORDS:
         if (object)
-            start_text(p, &object->words, key, value);
+            start_text(p, &object->words, kind, value);
         else
             story_error(p, p->line, "\"words:\" lists extra words for an "
                         "object or scenery, so it must come after an "
@@ -525,12 +552,16 @@ static void load_story(const char *path)
         indented = isspace((unsigned char)*s);
         s = trim(s);
 
-        if (*s == '\0' || *s == '#') {
-            /* blank line or comment */
+        if (*s == '\0') {
+            p->blank_seen = true;
+        } else if (*s == '#') {
+            /* comment */
         } else if (indented) {
             continue_text(p, s);
         } else {
             p->text = NULL;
+            p->blank_seen = false;
+            p->after_bar = false;
             if (split_entry(s, &key, &value))
                 parse_entry(p, key, value);
             else
@@ -555,9 +586,14 @@ static void load_story(const char *path)
 
 /* ------------------------------------------------------------- the game */
 
+/*
+ * Prints text wrapped to WRAP_WIDTH. A newline in the text starts a new
+ * line, and spaces at the start of such a line are kept as an indent.
+ */
 static void print_wrapped(const char *text)
 {
-    size_t column = 0;
+    size_t column = 0, indent = 0;
+    bool line_start = true;
 
     while (*text) {
         size_t len = strcspn(text, " \n");
@@ -566,21 +602,24 @@ static void print_wrapped(const char *text)
             if (column && column + 1 + len > WRAP_WIDTH) {
                 putchar('\n');
                 column = 0;
-            }
-            if (column) {
+            } else if (column) {
                 putchar(' ');
                 column++;
             }
+            for (; indent; indent--, column++)
+                putchar(' ');
             fwrite(text, 1, len, stdout);
             column += len;
             text += len;
-        }
-        if (*text == '\n') {
+            line_start = false;
+        } else if (*text++ == '\n') {
             putchar('\n');
             column = 0;
+            indent = 0;
+            line_start = true;
+        } else if (line_start) {
+            indent++;
         }
-        if (*text)
-            text++;
     }
     if (column)
         putchar('\n');

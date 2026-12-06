@@ -2,12 +2,14 @@
 #
 # Lines that start with # are comments. Every other line is "key: value".
 # A line that starts with spaces carries on the text of the line above,
-# so long descriptions can be spread over several lines.
+# so long descriptions can be spread over several lines. A blank line in
+# the middle of such text starts a new paragraph.
 
 title: The Keeper's Cottage
 intro: The lighthouse keeper has gone to the mainland for a few days and
-  left you to mind her cottage. "Make yourself at home," she said, and
-  pressed a note into your hand.
+  left you to mind her cottage.
+
+  "Make yourself at home," she said, and pressed a note into your hand.
 
 # The room the player begins in. Without this line it is the first room.
 start: kitchen
@@ -47,10 +49,16 @@ west: garden
 # An object starts with "object:" and an id. "in:" says which room it
 # starts in, or "inventory" if the player starts out carrying it.
 # Write the name the way it should read in a sentence, with "a" or "some".
+#
+# In the note's description, the lines that start with | are each printed
+# on a line of their own instead of being joined into the sentence. Extra
+# spaces after the | indent the line.
 
 object: note
 name: a folded note
-desc: It reads: "Back on Thursday. Please water the beans."
+desc: The note is in the keeper's square handwriting:
+  |   Back on Thursday.
+  |   Please water the beans.
 in: inventory
 
 # "words:" lists extra words the player can use for something, on top of

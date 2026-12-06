@@ -41,4 +41,12 @@ in: attic
 
 scenery: haze
 
+object: sign
+name: a painted
+
+  sign
+words: board
+  | notice
+in: hall
+
 start: attic
