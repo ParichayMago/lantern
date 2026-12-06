@@ -22,6 +22,7 @@ play() {
 
 check walkthrough play stories/cottage.story tests/walkthrough.in
 check words play tests/words.story tests/words.in
+check answers play tests/answers.story tests/answers.in
 check broken ./lantern tests/broken.story
 
 if ./lantern tests/broken.story 2>/dev/null; then

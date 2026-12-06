@@ -30,8 +30,21 @@ make
 
 The player can name an object by any words from its name, so a brass lamp
 answers to `lamp`, `brass` or `brass lamp`. Capitals and words like `the`
-are ignored. If the words fit more than one thing, the game asks which one
-is meant.
+are ignored.
+
+If the words fit more than one thing, the game asks which one is meant, and
+the player can answer with a word or two that picks one out:
+
+```
+> take iron
+Which do you mean: an iron key or an iron hook?
+
+> hook
+Taken.
+```
+
+An answer that still fits several of them gets the question again with
+fewer choices. Anything that fits none of them is treated as a new command.
 
 ## Writing a story
 

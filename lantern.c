@@ -65,6 +65,19 @@ static struct {
 static int here;     /* index of the room the player is in */
 static int *matches; /* scratch space for find_objects, one per object */
 
+typedef void Action(int object);
+
+/*
+ * The "Which do you mean" question the player has just been asked: the
+ * objects offered, and what to do with the one chosen. count is 0 when no
+ * question is waiting for an answer.
+ */
+static struct {
+    Action *action;
+    int *choices;
+    int count;
+} question;
+
 /* ---------------------------------------------------------------- helpers */
 
 static void *xrealloc(void *p, size_t size)
@@ -536,6 +549,8 @@ static void load_story(const char *path)
     if (p->errors)
         exit(1);
     matches = xrealloc(NULL, (size_t)story.object_count * sizeof *matches);
+    question.choices = xrealloc(
+        NULL, (size_t)story.object_count * sizeof *question.choices);
 }
 
 /* ------------------------------------------------------------- the game */
@@ -722,24 +737,63 @@ static int find_objects(char **words, int count, int scope)
 
 enum { NOTHING = -1, UNCLEAR = -2 };
 
+static void ask_question(void)
+{
+    char *list = name_objects(question.choices, question.count, "or");
+
+    say("Which do you mean: %s?", list);
+    free(list);
+}
+
 /*
  * Works out which single object in a scope the player means. Returns its
- * index, NOTHING if no object fits, or UNCLEAR after asking the player to
- * be more specific.
+ * index, or NOTHING if no object fits. If several fit equally well it asks
+ * the player which one is meant and returns UNCLEAR; answer() carries out
+ * the action on the one the player then chooses.
  */
-static int pick_object(char **words, int count, int scope)
+static int pick_object(char **words, int count, int scope, Action *action)
 {
     int found = find_objects(words, count, scope);
-    char *list;
 
     if (found == 0)
         return NOTHING;
     if (found == 1)
         return matches[0];
-    list = name_objects(matches, found, "or");
-    say("Which do you mean: %s?", list);
-    free(list);
+    memcpy(question.choices, matches, (size_t)found * sizeof *matches);
+    question.count = found;
+    question.action = action;
+    ask_question();
     return UNCLEAR;
+}
+
+/*
+ * Takes the player's words as the answer to the question just asked, which
+ * offered `choices` objects. Returns false if the words fit none of them,
+ * in which case they are an ordinary command.
+ */
+static bool answer(char **words, int count, int choices)
+{
+    int i, found = 0, best = 0;
+
+    for (i = 0; i < choices; i++) {
+        const Object *object = &story.objects[question.choices[i]];
+        int score = describes(words, count, object);
+
+        if (score > best) {
+            best = score;
+            found = 0;
+        }
+        if (score && score == best)
+            question.choices[found++] = question.choices[i];
+    }
+    if (found == 1) {
+        question.action(question.choices[0]);
+    } else if (found > 1) {
+        /* Still not clear, so ask again about the ones that are left. */
+        question.count = found;
+        ask_question();
+    }
+    return found > 0;
 }
 
 static void look(void)
@@ -786,25 +840,41 @@ static void go(int dir)
     look();
 }
 
+static void examine_object(int i)
+{
+    const Object *object = &story.objects[i];
+
+    if (object->desc && *object->desc)
+        say("%s", object->desc);
+    else
+        say("You see nothing special about it.");
+}
+
+static void take_object(int i)
+{
+    story.objects[i].room = CARRIED;
+    say("Taken.");
+}
+
+static void drop_object(int i)
+{
+    story.objects[i].room = here;
+    say("Dropped.");
+}
+
 static void examine(char **words, int count)
 {
-    const Object *object;
     int i;
 
     if (count == 0) {
         say("Examine what?");
         return;
     }
-    i = pick_object(words, count, LOOSE | SCENERY | HELD);
+    i = pick_object(words, count, LOOSE | SCENERY | HELD, examine_object);
     if (i == NOTHING)
         say("You can't see that here.");
-    if (i < 0)
-        return;
-    object = &story.objects[i];
-    if (object->desc && *object->desc)
-        say("%s", object->desc);
-    else
-        say("You see nothing special about it.");
+    else if (i != UNCLEAR)
+        examine_object(i);
 }
 
 static void inventory(void)
@@ -826,6 +896,7 @@ static void take_or_drop(char **words, int count, bool taking)
 {
     int from = taking ? LOOSE : HELD;
     int to = taking ? CARRIED : here;
+    Action *action = taking ? take_object : drop_object;
     int i, n;
 
     if (count == 0) {
@@ -847,7 +918,7 @@ static void take_or_drop(char **words, int count, bool taking)
         return;
     }
 
-    i = pick_object(words, count, from);
+    i = pick_object(words, count, from, action);
     if (i == UNCLEAR)
         return;
     if (i == NOTHING && taking) {
@@ -866,8 +937,7 @@ static void take_or_drop(char **words, int count, bool taking)
             say("You don't have that.");
         return;
     }
-    story.objects[i].room = to;
-    say(taking ? "Taken." : "Dropped.");
+    action(i);
 }
 
 static void help(void)
@@ -960,7 +1030,13 @@ static bool obey(char *line)
 {
     char *words[MAX_WORDS], **rest = words + 1;
     int count = split_words(line, words), n = count - 1, dir;
+    int choices = question.count;
     Verb verb;
+
+    /* A question only waits for the very next line. */
+    question.count = 0;
+    if (choices && count > 0 && answer(words, count, choices))
+        return true;
 
     if (count < 0) {
         say("That is too many words for me.");
