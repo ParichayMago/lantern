@@ -45,6 +45,7 @@ typedef struct {
 typedef struct {
     char *id, *name, *desc;
     int line;
+    char *words;  /* extra words the player may call it by, or NULL */
     bool scenery; /* part of its room: can be examined but not taken */
     char *where;  /* id of the starting room, or "inventory" */
     int where_line;
@@ -193,7 +194,7 @@ static int find_object_id(const char *id)
 
 typedef enum {
     K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_SCENERY, K_NAME,
-    K_DESC, K_IN, K_EXIT
+    K_DESC, K_WORDS, K_IN, K_EXIT
 } Key;
 
 typedef struct {
@@ -223,10 +224,11 @@ static Key classify_key(const char *key, int *dir)
 {
     static const char *const names[] = {
         "", "title", "intro", "start", "room", "object", "scenery", "name",
-        "desc", "in"
+        "desc", "words", "in"
     };
     int i;
 
+    *dir = -1;
     for (i = 1; i < (int)(sizeof names / sizeof names[0]); i++)
         if (strcmp(key, names[i]) == 0)
             return (Key)i;
@@ -347,8 +349,8 @@ static void parse_entry(Parser *p, const char *key, const char *value)
         p->block == IN_OBJECT ? &story.objects[story.object_count - 1] : NULL;
     int dir;
     Key kind = classify_key(key, &dir);
-    bool is_text =
-        kind == K_TITLE || kind == K_INTRO || kind == K_NAME || kind == K_DESC;
+    bool is_text = kind == K_TITLE || kind == K_INTRO || kind == K_NAME ||
+                   kind == K_DESC || kind == K_WORDS;
 
     if (kind == K_UNKNOWN) {
         story_error(p, p->line, "unknown key \"%s\"", key);
@@ -392,6 +394,14 @@ static void parse_entry(Parser *p, const char *key, const char *value)
         else
             story_error(p, p->line, "\"%s:\" must come after a \"room:\", "
                         "\"object:\" or \"scenery:\" line", key);
+        break;
+    case K_WORDS:
+        if (object)
+            start_text(p, &object->words, key, value);
+        else
+            story_error(p, p->line, "\"words:\" lists extra words for an "
+                        "object or scenery, so it must come after an "
+                        "\"object:\" or \"scenery:\" line");
         break;
     case K_IN:
         if (!object) {
@@ -644,15 +654,29 @@ static int objects_in(int scope)
     return count;
 }
 
+/* True if the lower-case word is one of the words of the text. */
+static bool has_word(const char *text, const char *word)
+{
+    const char *found;
+    size_t len;
+
+    while ((found = next_word(&text, &len)) != NULL)
+        if (same_word(word, found, len))
+            return true;
+    return false;
+}
+
 /*
  * How well the player's words describe an object: 2 if they are its whole
- * name or its id, 1 if they are part of its name, 0 if they don't fit.
+ * name or its id, 1 if each is in its name or its extra words, 0 if they
+ * don't fit.
  */
 static int describes(char **words, int count, const Object *object)
 {
     const char *cursor, *word;
     size_t len;
     int i, name_words = 0;
+    bool all_in_name = true;
 
     if (count == 1 && same_word(words[0], object->id, strlen(object->id)))
         return 2;
@@ -663,15 +687,13 @@ static int describes(char **words, int count, const Object *object)
             name_words++;
 
     for (i = 0; i < count; i++) {
-        bool found = false;
-
-        cursor = object->name;
-        while (!found && (word = next_word(&cursor, &len)) != NULL)
-            found = same_word(words[i], word, len);
-        if (!found)
+        if (has_word(object->name, words[i]))
+            continue;
+        if (!object->words || !has_word(object->words, words[i]))
             return 0;
+        all_in_name = false;
     }
-    return count == name_words ? 2 : 1;
+    return all_in_name && count == name_words ? 2 : 1;
 }
 
 /*

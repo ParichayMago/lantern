@@ -53,8 +53,12 @@ name: a folded note
 desc: It reads: "Back on Thursday. Please water the beans."
 in: inventory
 
+# "words:" lists extra words the player can use for something, on top of
+# the words in its name. Here "take lantern" works as well as "take lamp".
+
 object: lamp
 name: a brass lamp
+words: lantern
 desc: An old brass lamp with a glass chimney. It is dented, but somebody
   polishes it often.
 in: kitchen
@@ -75,10 +79,12 @@ in: garden
 
 scenery: stove
 name: the black iron stove
+words: kettle range
 desc: The stove ticks quietly as it cools. A kettle sits on top.
 in: kitchen
 
 scenery: beans
 name: the beans
+words: bean poles soil
 desc: Rows of runner beans climb their poles. The soil looks dry.
 in: garden

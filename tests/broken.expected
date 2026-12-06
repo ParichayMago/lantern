@@ -5,19 +5,20 @@ tests/broken.story:7: "in:" says where something is, so it must come after an "o
 tests/broken.story:8: an indented line continues the text above it, but there is no text above this one
 tests/broken.story:9: expected "key: value"; to continue the text above, start the line with spaces
 tests/broken.story:10: unknown key "colour"
-tests/broken.story:14: this line starts with "north:" but is indented, which would make it part of the text above; remove the indentation
-tests/broken.story:16: this room already has an exit north
-tests/broken.story:17: "south:" needs a value
-tests/broken.story:19: room "hall" is already defined on line 12
-tests/broken.story:20: room id "two words" must be a single word
-tests/broken.story:21: a room cannot have the id "inventory"; that means the things the player is carrying
-tests/broken.story:25: "in:" is given twice
-tests/broken.story:27: the id "lamp" is already used by the object on line 23
-tests/broken.story:32: the id "lamp" is already used by the object on line 23
-tests/broken.story:15: exit north leads to "attic", which is not a room
-tests/broken.story:24: object "lamp" is in "attic", which is not a room
-tests/broken.story:30: object "ghost" has no "in:" line saying where it is
-tests/broken.story:36: scenery "fog" cannot be in "inventory"; it has to be in a room
-tests/broken.story:39: scenery "mist" is in "attic", which is not a room
-tests/broken.story:41: scenery "haze" has no "in:" line saying where it is
-tests/broken.story:43: start room "attic" is not a room
+tests/broken.story:14: "words:" lists extra words for an object or scenery, so it must come after an "object:" or "scenery:" line
+tests/broken.story:15: this line starts with "north:" but is indented, which would make it part of the text above; remove the indentation
+tests/broken.story:17: this room already has an exit north
+tests/broken.story:18: "south:" needs a value
+tests/broken.story:20: room "hall" is already defined on line 12
+tests/broken.story:21: room id "two words" must be a single word
+tests/broken.story:22: a room cannot have the id "inventory"; that means the things the player is carrying
+tests/broken.story:26: "in:" is given twice
+tests/broken.story:28: the id "lamp" is already used by the object on line 24
+tests/broken.story:33: the id "lamp" is already used by the object on line 24
+tests/broken.story:16: exit north leads to "attic", which is not a room
+tests/broken.story:25: object "lamp" is in "attic", which is not a room
+tests/broken.story:31: object "ghost" has no "in:" line saying where it is
+tests/broken.story:37: scenery "fog" cannot be in "inventory"; it has to be in a room
+tests/broken.story:40: scenery "mist" is in "attic", which is not a room
+tests/broken.story:42: scenery "haze" has no "in:" line saying where it is
+tests/broken.story:44: start room "attic" is not a room

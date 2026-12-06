@@ -11,6 +11,7 @@ colour: red
 
 room: hall
 desc: A hall.
+words: corridor
   north: attic
 north: attic
 north: hall

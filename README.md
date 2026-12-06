@@ -67,7 +67,7 @@ The rules:
   that start with `#`.
 - A line that starts with spaces continues the text of the line above, so
   a long description can run over several lines. This works for `title`,
-  `intro`, `name` and `desc`.
+  `intro`, `name`, `desc` and `words`.
 - `room:` starts a room, `object:` starts an object and `scenery:` starts
   a piece of scenery. The lines after it belong to that room, object or
   scenery, until the next one starts.
@@ -100,6 +100,7 @@ Keys for an object:
 | --- | --- |
 | `name` | What the object is called, written as it should read in a sentence: `a brass lamp`, `some bread`. Without it, the id. |
 | `desc` | What the player reads when examining it. Optional. |
+| `words` | Extra words the player can call it by, separated by spaces. Optional. |
 | `in` | Id of the room the object starts in, or `inventory` if the player starts out carrying it. Required. |
 
 ### Scenery
@@ -120,9 +121,34 @@ desc: The stove ticks quietly as it cools. A kettle sits on top.
 in: kitchen
 ```
 
-Scenery takes the same `name`, `desc` and `in` keys as an object, except
-that `in` must be a room. The player can use any words from the name, so
-this stove answers to `stove`, `iron stove` and so on.
+Scenery takes the same `name`, `desc`, `words` and `in` keys as an object,
+except that `in` must be a room.
+
+### Extra words
+
+The player can call an object or a piece of scenery by any words from its
+name. `words` adds more, for other things the player is likely to type:
+
+```
+scenery: millstones
+name: the great millstones
+words: millstone stones stone
+desc: Two wheels of French burr stone, each taller than you are.
+in: grinding
+```
+
+Now `x millstone`, `x stones` and `x great stones` all work, as well as
+`x millstones`. Each word is matched whole, so list the singular and the
+plural if you want both. The extra words are never shown to the player.
+
+This is also the way to make a detail of something answer to its own word.
+If a desk's description mentions a drawer, `words: drawer` on the desk
+makes `x drawer` show the desk. To give the drawer a description of its
+own, make it a separate piece of scenery instead.
+
+When the player's words fit more than one thing, a thing whose whole name
+was typed wins, so `x key` means "a key" even if a door nearby has `key`
+among its extra words. Otherwise the game asks which one is meant.
 
 If the story file has mistakes, such as an exit to a room that doesn't
 exist, lantern lists them with their line numbers and doesn't start the

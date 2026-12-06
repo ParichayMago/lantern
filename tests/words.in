@@ -16,6 +16,14 @@ x big
 take big
 take door
 x keyhole
+x lock
+x The Hole
+x gears
+x odd cogs
+take machine
+x small lock
+x big lock
 take all
 look
+x key
 one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen
