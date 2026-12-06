@@ -27,6 +27,12 @@ desc: A cobbled yard. Over the door hangs a sign:
   |   one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen
   |no space after the bar
 north: store
+NO  Down: An iron grating covers the shaft.
+  It is rusted shut.
+
+  | CLANG
+no up:
+  You are not a gull.
 
 room: store
 name: Store

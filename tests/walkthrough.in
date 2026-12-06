@@ -9,6 +9,9 @@ take all
 take lamp
 x lantern
 n
+n
+go north
+west
 examine beans
 x bean poles
 x stove

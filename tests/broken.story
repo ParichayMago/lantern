@@ -4,6 +4,7 @@ title: Broken
 title: Broken again
 name: Nowhere
 north: hall
+no north: A wall.
 in: hall
   stray continuation
 this line has no colon
@@ -40,6 +41,15 @@ scenery: mist
 in: attic
 
 scenery: haze
+
+room: yard
+down: hall
+no down: Rusted shut.
+no up: Too high.
+no up: Much too high.
+up: hall
+no east:
+no sideways: What?
 
 object: sign
 name: a painted

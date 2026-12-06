@@ -80,8 +80,8 @@ The rules:
   so are blank lines, except inside text as described below.
 - A line that starts with spaces continues the text of the line above, so
   a long description can run over several lines. This works for `title`,
-  `intro`, `name`, `desc` and `words`. The lines are joined into one
-  paragraph, which is wrapped to fit when it is printed.
+  `intro`, `name`, `desc`, `words` and `no` lines. The lines are joined
+  into one paragraph, which is wrapped to fit when it is printed.
 - `room:` starts a room, `object:` starts an object and `scenery:` starts
   a piece of scenery. The lines after it belong to that room, object or
   scenery, until the next one starts.
@@ -104,9 +104,29 @@ Keys for a room:
 | `name` | The heading printed for the room. Without it, the id. |
 | `desc` | The description printed under the name. Optional. |
 | `north`, `south`, `east`, `west`, `northeast`, `northwest`, `southeast`, `southwest`, `up`, `down` | An exit: the id of the room that direction leads to. |
+| `no north`, `no down` and so on | What the player reads on trying to go that way when there is no exit, in place of "You can't go that way." |
 
 Exits are one way. For the player to walk back, give the other room an
 exit in the opposite direction.
+
+A `no` line is for a direction the description suggests but the player
+can't take:
+
+```
+room: yard
+name: Mill Yard
+desc: A cobbled yard. An iron grating covers a shaft in one corner.
+north: store
+no down: The grating is rusted shut.
+```
+
+```
+> down
+The grating is rusted shut.
+```
+
+The direction is not listed among the room's exits. A room can't have both
+an exit and a `no` line for the same direction.
 
 Keys for an object:
 
@@ -119,9 +139,9 @@ Keys for an object:
 
 ### Paragraphs and line breaks
 
-In `title`, `intro` and `desc` text, a blank line starts a new paragraph,
-and a line that starts with `|` is printed on a line of its own instead of
-being joined to the lines around it:
+In `title`, `intro`, `desc` and `no` text, a blank line starts a new
+paragraph, and a line that starts with `|` is printed on a line of its own
+instead of being joined to the lines around it:
 
 ```
 room: yard

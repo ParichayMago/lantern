@@ -17,7 +17,9 @@ start: kitchen
 
 # A room starts with "room:" and an id, which is a single word that the
 # rest of the file uses to refer to it. The player never sees the id.
-# Exits name a direction and the id of the room it leads to.
+# Exits name a direction and the id of the room it leads to. A "no" line,
+# like the garden's "no north:", gives the reply for a direction that has
+# no exit, in place of "You can't go that way."
 
 room: kitchen
 name: Kitchen
@@ -38,6 +40,7 @@ desc: A small walled garden, more beans than flowers. The kitchen door is
   to the south, and a tarred shed leans against the east wall.
 south: kitchen
 east: shed
+no north: The garden wall is too high to climb.
 
 room: shed
 name: Shed

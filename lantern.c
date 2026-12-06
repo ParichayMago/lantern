@@ -31,7 +31,8 @@ static const struct {
 };
 
 typedef struct {
-    char *target; /* id of the room the exit leads to, NULL if no exit */
+    char *target;  /* id of the room the exit leads to, NULL if no exit */
+    char *refusal; /* what to say when there is no exit, NULL for the usual */
     int line;
     int to; /* index of that room, -1 if no exit */
 } Exit;
@@ -207,7 +208,7 @@ static int find_object_id(const char *id)
 
 typedef enum {
     K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_SCENERY, K_NAME,
-    K_DESC, K_WORDS, K_IN, K_EXIT
+    K_DESC, K_WORDS, K_IN, K_EXIT, K_NO_EXIT
 } Key;
 
 typedef struct {
@@ -251,7 +252,14 @@ static Key classify_key(const char *key, int *dir)
         if (strcmp(key, key_names[i]) == 0)
             return (Key)i;
     *dir = find_direction(key, false);
-    return *dir >= 0 ? K_EXIT : K_UNKNOWN;
+    if (*dir >= 0)
+        return K_EXIT;
+    if (strncmp(key, "no", 2) == 0 && isspace((unsigned char)key[2])) {
+        for (key += 3; isspace((unsigned char)*key); key++)
+            ;
+        *dir = find_direction(key, false);
+    }
+    return *dir >= 0 ? K_NO_EXIT : K_UNKNOWN;
 }
 
 /* Splits "key: value" in place. Returns false if the line has no colon. */
@@ -291,7 +299,7 @@ static void continue_text(Parser *p, char *more)
     const char *gap = " ";
     bool bar = more[0] == '|';
     bool breaks_allowed = p->text_key == K_TITLE || p->text_key == K_INTRO ||
-                          p->text_key == K_DESC;
+                          p->text_key == K_DESC || p->text_key == K_NO_EXIT;
     int dir;
     size_t len;
 
@@ -312,8 +320,7 @@ static void continue_text(Parser *p, char *more)
         if ((bar || p->blank_seen) && !breaks_allowed)
             story_error(p, p->line,
                         "\"%s:\" text cannot have a blank line or a \"|\" "
-                        "line in it; only \"title:\", \"intro:\" and "
-                        "\"desc:\" can", key_names[p->text_key]);
+                        "line in it", key_names[p->text_key]);
         else if (len == 0)
             gap = "";
         else if (p->blank_seen)
@@ -389,8 +396,9 @@ static void parse_entry(Parser *p, const char *key, const char *value)
         p->block == IN_OBJECT ? &story.objects[story.object_count - 1] : NULL;
     int dir;
     Key kind = classify_key(key, &dir);
+    const char *name;
     bool is_text = kind == K_TITLE || kind == K_INTRO || kind == K_NAME ||
-                   kind == K_DESC || kind == K_WORDS;
+                   kind == K_DESC || kind == K_WORDS || kind == K_NO_EXIT;
 
     if (kind == K_UNKNOWN) {
         story_error(p, p->line, "unknown key \"%s\"", key);
@@ -460,9 +468,31 @@ static void parse_entry(Parser *p, const char *key, const char *value)
                         "after a \"room:\" line", key);
         } else if (room->exits[dir].target) {
             story_error(p, p->line, "this room already has an exit %s", key);
+        } else if (room->exits[dir].refusal) {
+            story_error(p, p->line, "this room has a \"no %s:\" line, so it "
+                        "cannot also have an exit %s", key, key);
         } else {
             room->exits[dir].target = copy_string(value);
             room->exits[dir].line = p->line;
+        }
+        break;
+    case K_NO_EXIT:
+        name = directions[dir].name;
+        if (!room) {
+            story_error(p, p->line, "\"no %s:\" says why the player cannot "
+                        "go %s from a room, so it must come after a "
+                        "\"room:\" line", name, name);
+        } else if (room->exits[dir].refusal) {
+            story_error(p, p->line, "this room already has a \"no %s:\" line",
+                        name);
+        } else if (room->exits[dir].target) {
+            story_error(p, p->line, "this room has an exit %s, so it cannot "
+                        "also have a \"no %s:\" line", name, name);
+        } else {
+            room->exits[dir].refusal = copy_string(value);
+            room->exits[dir].line = p->line;
+            p->text = &room->exits[dir].refusal;
+            p->text_key = kind;
         }
         break;
     case K_UNKNOWN:
@@ -494,6 +524,9 @@ static void resolve_story(Parser *p)
                 story_error(p, way->line,
                             "exit %s leads to \"%s\", which is not a room",
                             directions[d].name, way->target);
+            if (way->refusal && !*way->refusal)
+                story_error(p, way->line, "\"no %s:\" needs some text to "
+                            "print", directions[d].name);
         }
     }
     for (i = 0; i < story.object_count; i++) {
@@ -869,13 +902,13 @@ static void look(void)
 
 static void go(int dir)
 {
-    int to = story.rooms[here].exits[dir].to;
+    const Exit *way = &story.rooms[here].exits[dir];
 
-    if (to < 0) {
-        say("You can't go that way.");
+    if (way->to < 0) {
+        say("%s", way->refusal ? way->refusal : "You can't go that way.");
         return;
     }
-    here = to;
+    here = way->to;
     look();
 }
 
