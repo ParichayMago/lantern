@@ -3203,7 +3203,15 @@ static bool carry_out(char *line)
         say("Goodbye.");
         return false;
     default:
-        not_understood();
+        /*
+         * The game knows the first word of "pick lock", and of "brass one"
+         * in answer to a question, but not what to make of the command.
+         */
+        if (is_known(words[0]))
+            not_understood();
+        else
+            stumped("I don't know the word \"%s\". Type \"help\" to see what "
+                    "you can do.", words[0]);
         break;
     }
     return true;

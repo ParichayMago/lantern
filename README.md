@@ -53,6 +53,17 @@ I don't know the word "dor".
 You can't see any key here.
 ```
 
+The first word of a command is treated the same way, so a command the story
+has no word for is told from one that is put in a way the game can't follow:
+
+```
+> climb ladder
+I don't know the word "climb". Type "help" to see what you can do.
+
+> ladder climb
+I don't understand that. Type "help" to see what you can do.
+```
+
 `it` is the thing the player last named in a command, so there is no need
 to name it twice:
 
