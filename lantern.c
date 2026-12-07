@@ -2198,10 +2198,16 @@ static bool story_does(const char *verb, int i, bool listed)
                       listed ? story.objects[i].name : NULL);
 }
 
-/* Tells the player that what they named isn't to be seen. */
+/* What the player is told when what they named isn't to be seen. */
+static const char *unseen(void)
+{
+    return in_the_dark() ? "It is too dark to see."
+                         : "You can't see that here.";
+}
+
 static void cant_see(void)
 {
-    say(in_the_dark() ? "It is too dark to see." : "You can't see that here.");
+    say("%s", unseen());
 }
 
 static void examine_object(int i)
@@ -2220,30 +2226,81 @@ static void examine_object(int i)
         say("You see nothing special about it.");
 }
 
+/*
+ * The things the player named to take or drop in one command, as in "take
+ * key, hook and lamp": the words for them, with "and" between one thing and
+ * the next, and the words after "from" if there are any. count is 0 while
+ * the command is for one thing or for "all". They are kept between lines in
+ * case the player has to be asked which thing is meant by one of them.
+ */
+static struct {
+    char *words[MAX_WORDS];
+    int count;
+    int next; /* the first of the words not yet dealt with */
+    bool taking;
+    char *holder[MAX_WORDS];
+    int holder_count;
+} several;
+
+/*
+ * Says what came of taking or dropping a thing. If it is one of several
+ * the player named, `label` goes first to show which one.
+ */
+static void say_of(const char *label, const char *text)
+{
+    if (several.count)
+        say("%s: %s", label, text);
+    else
+        say("%s", text);
+}
+
+/*
+ * Says why the thing the player's words are for can't be taken or dropped.
+ * If it is one of several, those words go first to show which one.
+ */
+static void refuse(char **words, int count, const char *why)
+{
+    size_t size = 1;
+    char *label;
+    int i;
+
+    for (i = 0; i < count; i++)
+        size += strlen(words[i]) + 1;
+    label = xrealloc(NULL, size);
+    label[0] = '\0';
+    for (i = 0; i < count; i++) {
+        if (i > 0)
+            strcat(label, " ");
+        strcat(label, words[i]);
+    }
+    say_of(label, why);
+    free(label);
+}
+
 static void take_object(int i)
 {
     named = i;
-    if (story_does("take", i, false))
+    if (story_does("take", i, several.count > 0))
         return;
     move_object(i, CARRIED);
-    say("Taken.");
+    say_of(story.objects[i].name, several.count ? "taken." : "Taken.");
 }
 
 static void drop_object(int i)
 {
     named = i;
-    if (story_does("drop", i, false))
+    if (story_does("drop", i, several.count > 0))
         return;
     move_object(i, here);
-    say("Dropped.");
+    say_of(story.objects[i].name, several.count ? "dropped." : "Dropped.");
 }
 
 /* Scenery is only taken, or not, as a story's own action for it says. */
 static void take_scenery(int i)
 {
     named = i;
-    if (!story_does("take", i, false))
-        say("You can't take that.");
+    if (!story_does("take", i, several.count > 0))
+        say_of(story.objects[i].name, "You can't take that.");
 }
 
 static void examine(char **words, int count)
@@ -2301,6 +2358,9 @@ static int scenery_to_take(char **words, int count)
     return n;
 }
 
+static bool take_several(char **words, int count, bool taking, char **holder,
+                         int holder_count);
+
 /* Takes things from the room, or drops things into it. */
 static void take_or_drop(char **words, int count, bool taking)
 {
@@ -2313,6 +2373,8 @@ static void take_or_drop(char **words, int count, bool taking)
         say(taking ? "Take what?" : "Drop what?");
         return;
     }
+    if (take_several(words, count, taking, NULL, 0))
+        return;
 
     if (is_all(words, count)) {
         n = name_match(objects_in(from));
@@ -2338,23 +2400,23 @@ static void take_or_drop(char **words, int count, bool taking)
         return;
     if (i == NOTHING && taking) {
         if (name_match(find_objects(words, count, HELD))) {
-            say("You already have that.");
+            refuse(words, count, "You already have that.");
         } else if (name_match(find_objects(words, count, SCENERY))) {
             i = pick_match(scenery_to_take(words, count), take_scenery);
             if (i == NOTHING)
-                say("You can't take that.");
+                refuse(words, count, "You can't take that.");
             else if (i != UNCLEAR)
                 take_scenery(i);
         } else {
-            cant_see();
+            refuse(words, count, unseen());
         }
         return;
     }
     if (i == NOTHING) {
         if (name_match(find_objects(words, count, LOOSE | SCENERY | RESTING)))
-            say("You aren't carrying that.");
+            refuse(words, count, "You aren't carrying that.");
         else
-            say("You don't have that.");
+            refuse(words, count, "You don't have that.");
         return;
     }
     action(i);
@@ -2397,10 +2459,12 @@ static void take_from(char **words, int count, char **holder, int holder_count)
 {
     int found, i, on, n = 0;
 
+    if (take_several(words, count, true, holder, holder_count))
+        return;
     if (is_all(words, count)) {
         i = pick_object(holder, holder_count, SCENERY, take_all_from);
         if (i == NOTHING)
-            cant_see();
+            refuse(words, count, unseen());
         else if (i != UNCLEAR)
             take_all_from(i);
         return;
@@ -2412,12 +2476,71 @@ static void take_from(char **words, int count, char **holder, int holder_count)
             matches[n++] = matches[i];
     }
     i = pick_match(n, take_object);
-    if (i == NOTHING && in_the_dark())
-        cant_see();
-    else if (i == NOTHING)
-        say("You can't see that there.");
+    if (i == NOTHING)
+        refuse(words, count,
+               in_the_dark() ? unseen() : "You can't see that there.");
     else if (i != UNCLEAR)
         take_object(i);
+}
+
+/*
+ * Takes or drops those of the several things the player named that are
+ * still to be done, until there are no more or the player has to be asked
+ * which thing is meant by one of them.
+ */
+static void take_rest(void)
+{
+    while (several.next < several.count && !question.count) {
+        char **words = several.words + several.next;
+        int n = 0;
+
+        while (several.next + n < several.count &&
+               strcmp(words[n], "and") != 0)
+            n++;
+        several.next += n + 1;
+        if (n == 0)
+            continue;
+        if (several.holder_count)
+            take_from(words, n, several.holder, several.holder_count);
+        else
+            take_or_drop(words, n, several.taking);
+    }
+}
+
+static void forget_several(void)
+{
+    while (several.count > 0)
+        free(several.words[--several.count]);
+    while (several.holder_count > 0)
+        free(several.holder[--several.holder_count]);
+    several.next = 0;
+}
+
+/*
+ * Carries out a command to take or drop several things, as in "take key,
+ * hook and lamp from drawer"; a comma has been read as "and". Returns
+ * false if the words are for one thing, as they are if they have no "and"
+ * or are the name of something: "the salt and pepper".
+ */
+static bool take_several(char **words, int count, bool taking, char **holder,
+                         int holder_count)
+{
+    int i, things = 0;
+
+    for (i = 0; i < count; i++)
+        if (strcmp(words[i], "and") != 0)
+            things++;
+    if (things == 0 || things == count ||
+        find_objects(words, count, REACH | FELT) > 0)
+        return false;
+
+    for (i = 0; i < count; i++)
+        several.words[several.count++] = copy_string(words[i]);
+    for (i = 0; i < holder_count; i++)
+        several.holder[several.holder_count++] = copy_string(holder[i]);
+    several.taking = taking;
+    take_rest();
+    return true;
 }
 
 /* ------------------------------------------- the commands a story adds */
@@ -2738,28 +2861,38 @@ static void help(void)
 
 /*
  * Splits what the player typed into lower-case words, in place, leaving out
- * "the", "a" and the like. Returns the number of words, or -1 if there are
- * more than MAX_WORDS.
+ * "the", "a" and the like. A comma counts as the word "and", as in "take
+ * key, hook". Returns the number of words, or -1 if there are more than
+ * MAX_WORDS.
  */
 static int split_words(char *line, char **words)
 {
+    static char and_word[] = "and";
     char *p = line;
     int count = 0;
 
     for (;;) {
         char *word;
 
-        while (*p && !is_word_char(*p))
+        while (*p && !is_word_char(*p) && *p != ',')
             p++;
         if (!*p)
             return count;
-        word = p;
-        for (; is_word_char(*p); p++)
-            *p = (char)tolower((unsigned char)*p);
-        if (*p)
-            *p++ = '\0';
-        if (is_article(word, strlen(word)))
-            continue;
+        if (*p == ',') {
+            *p++ = '\0'; /* which also ends a word that it comes after */
+            word = and_word;
+        } else {
+            size_t len;
+
+            word = p;
+            for (; is_word_char(*p); p++)
+                *p = (char)tolower((unsigned char)*p);
+            len = (size_t)(p - word);
+            if (*p && *p != ',')
+                *p++ = '\0';
+            if (is_article(word, len))
+                continue;
+        }
         if (count == MAX_WORDS)
             return -1;
         words[count++] = word;
@@ -2862,10 +2995,15 @@ static bool carry_out(char *line)
 
     /* A question only waits for the very next line. */
     question.count = 0;
-    if (choices && count > 0 && answer(words, count, choices))
+    if (choices && count > 0 && answer(words, count, choices)) {
+        /* The question may have been about one of several things. */
+        if (!question.count)
+            take_rest();
         return true;
+    }
     /* An answer is part of the command that asked, so "it" is as it was. */
     it = named;
+    forget_several();
 
     if (count < 0) {
         say("That is too many words for me.");

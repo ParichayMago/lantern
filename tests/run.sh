@@ -30,6 +30,7 @@ check shared play tests/shared.story tests/shared.in
 check container play tests/container.story tests/container.in
 check takeover play tests/takeover.story tests/takeover.in
 check it play tests/it.story tests/it.in
+check several play tests/several.story tests/several.in
 check broken ./lantern tests/broken.story
 
 if ! command -v python3 > /dev/null; then

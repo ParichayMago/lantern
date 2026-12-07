@@ -1,0 +1,129 @@
+Loft
+A dusty loft.
+
+You can see a brass key, an iron key, a hook, an oil lamp, a salt and pepper
+set and a dead wasp here.
+In the box are a coin and a ring.
+Exits: down.
+
+> a hook: taken.
+an oil lamp: taken.
+
+> You are carrying a hook and an oil lamp.
+
+> a hook: dropped.
+an oil lamp: dropped.
+
+> a hook: taken.
+an oil lamp: taken.
+a salt and pepper set: taken.
+
+> a hook: dropped.
+an oil lamp: dropped.
+a salt and pepper set: dropped.
+
+> Taken.
+
+> Dropped.
+
+> a hook: taken.
+an oil lamp: taken.
+a salt and pepper set: taken.
+
+> a hook: dropped.
+an oil lamp: dropped.
+
+> a hook: taken.
+an oil lamp: taken.
+
+> hook: You already have that.
+lamp: You already have that.
+
+> hook: You already have that.
+unicorn: You can't see that here.
+beam: You can't take that.
+an old nest: It falls to dust in your fingers.
+a dead wasp: You would rather not.
+
+> a hook: dropped.
+beam: You aren't carrying that.
+unicorn: You don't have that.
+an oil lamp: dropped.
+
+> You see nothing special about it.
+
+> an oil lamp: taken.
+Which do you mean: a brass key or an iron key?
+
+> an iron key: taken.
+a hook: taken.
+
+> You are carrying an iron key, a hook, an oil lamp and a salt and pepper set.
+
+> a brass key: taken.
+hook: You already have that.
+
+> a brass key: dropped.
+an iron key: dropped.
+
+> Which do you mean: a brass key or an iron key?
+
+> You see nothing special about it.
+
+> Which do you mean: a brass key or an iron key?
+
+> Which do you mean: a brass key or an iron key?
+
+> a brass key: taken.
+a dead wasp: You would rather not.
+
+> a coin: taken.
+a ring: taken.
+
+> coin: You can't see that there.
+lamp: You can't see that there.
+ring: You can't see that there.
+
+> a coin: dropped.
+a ring: dropped.
+
+> a ring: taken.
+a coin: taken.
+
+> an iron key: taken.
+a dead wasp: You would rather not.
+
+> a brass key: dropped.
+an iron key: dropped.
+a hook: dropped.
+an oil lamp: dropped.
+a salt and pepper set: dropped.
+a coin: dropped.
+a ring: dropped.
+hook: You aren't carrying that.
+
+> There is nothing there to take.
+lamp: You can't see that there.
+
+> an oil lamp: taken.
+
+> You can't see that here.
+
+> You can't see that here.
+
+> lamp: You already have that.
+bone: You can't see that here.
+
+> It is pitch dark.
+
+> an oil lamp: dropped.
+bone: You don't have that.
+hook: You don't have that.
+
+> hook: It is too dark to see.
+an oil lamp: taken.
+
+> lamp: You already have that.
+bone: It is too dark to see.
+
+> 
