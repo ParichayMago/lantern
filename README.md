@@ -27,7 +27,7 @@ skipped without it.
 | --- | --- |
 | `north`, `south`, `east`, `west`, `up`, `down`, `northeast`, `northwest`, `southeast`, `southwest` | Walk that way. `go north` and the short forms `n`, `s`, `e`, `w`, `u`, `d`, `ne`, `nw`, `se`, `sw` work too. |
 | `look` or `l` | Describe the room again. |
-| `examine lamp`, `x lamp`, `look at lamp` | Look closely at something in the room or in your hands. |
+| `examine lamp`, `x lamp`, `look at lamp` | Look closely at something in the room or in your hands. `look in drawer` and `look on shelf` do the same, and show what is in or on it. |
 | `take lamp`, `get lamp`, `pick up lamp` | Pick something up. `take all` picks up everything in the room. `take crank from post` takes something off a thing it has been put on. |
 | `drop lamp`, `put down lamp` | Put something down. `drop all` puts down everything. |
 | `inventory` or `i` | List what you are carrying. |

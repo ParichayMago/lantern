@@ -2458,8 +2458,9 @@ static bool carry_out(char *line)
     case V_LOOK:
         if (n == 0 || (n == 1 && strcmp(rest[0], "around") == 0))
             look();
-        else if (strcmp(rest[0], "at") == 0)
-            examine(rest + 1, n - 1);
+        else if (find_preposition(rest[0]) >= 0 &&
+                 find_objects(rest, n, REACH) == 0)
+            examine(rest + 1, n - 1); /* "look at lamp", "look in drawer" */
         else
             examine(rest, n);
         break;
