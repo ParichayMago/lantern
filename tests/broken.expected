@@ -58,6 +58,12 @@ tests/broken.story:102: "crank is on bucket": "bucket" is an object the player c
 tests/broken.story:103: "post is in inventory": scenery cannot be in "inventory"; it has to be in a room
 tests/broken.story:104: "crank is on mill": "mill" is not a piece of scenery
 tests/broken.story:105: "desc if:" should read like "gate is raised", "gate is not raised", "crank is on post" or "crank is nowhere", one to a line, but this is "crank is under post"
+tests/broken.story:192: object "rug" is in "mill, vault", but an object can only be in one place; only scenery can be in several rooms
+tests/broken.story:195: scenery "arch" is in "attic", which is not a room
+tests/broken.story:198: scenery "beam" is in "mill" twice
+tests/broken.story:201: scenery "pipe" is in several rooms, so "nowhere" cannot be one of them
+tests/broken.story:204: scenery "duct" is in several rooms, so "inventory" cannot be one of them
+tests/broken.story:207: "in:" needs a value
 tests/broken.story:112: an action is a verb and the id of a thing, as in "turn crank", or a verb and two things with a word such as "on" between them, as in "put crank on post"; this one is "turn"
 tests/broken.story:113: action "turn the crank": leave out "the"; an action names a thing by its id alone, as in "turn crank"
 tests/broken.story:114: an action cannot use the verb "take", because "take" is a command lantern already carries out itself

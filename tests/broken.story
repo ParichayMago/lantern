@@ -185,3 +185,23 @@ action: blow out the torch
 action: put out/ torch
 action: blow right out torch
 action: wave torch at/the weed
+
+# Mistakes in putting scenery in several rooms.
+
+object: rug
+in: mill, vault
+
+scenery: arch
+in: mill, attic
+
+scenery: beam
+in: mill vault, mill
+
+scenery: pipe
+in: mill, nowhere
+
+scenery: duct
+in: inventory and mill
+
+scenery: flue
+in: ,

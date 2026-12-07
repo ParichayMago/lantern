@@ -1,0 +1,37 @@
+x door
+east
+open door
+put key in lock
+look
+ring bell
+east
+x door
+take key from lock
+put key in lock
+west
+polish fanlight
+east
+put key in lock
+look
+x door
+x bell
+close door
+west
+x lock
+open the door
+west
+look
+take key from lock
+east
+x lock
+move bell
+x bell
+west
+west
+x bell
+x door
+east
+break door
+x door
+east
+x door

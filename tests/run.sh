@@ -26,6 +26,7 @@ check answers play tests/answers.story tests/answers.in
 check text play tests/text.story tests/text.in
 check actions play tests/actions.story tests/actions.in
 check dark play tests/dark.story tests/dark.in
+check shared play tests/shared.story tests/shared.in
 check broken ./lantern tests/broken.story
 
 if ! command -v python3 > /dev/null; then

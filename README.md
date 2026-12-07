@@ -236,6 +236,18 @@ desc: The stove ticks quietly as it cools. A kettle sits on top.
 Scenery takes the same `name`, `desc`, `desc if`, `words` and `in` keys as
 an object, except that `in` can't be `inventory`.
 
+Unlike an object, a piece of scenery can be in several rooms at once. List
+them all on its `in` line, with commas or spaces between them:
+
+```
+scenery: door
+name: the office door
+in: store, office
+```
+
+This is how to write something that stands between two rooms, as shown
+under [A door between two rooms](#a-door-between-two-rooms).
+
 ### Extra words
 
 The player can call an object or a piece of scenery by any words from its
@@ -519,7 +531,8 @@ The grating can only be pushed from the sluice, because that is the room
 the scenery `grating` is in. In the yard the player can't see it to push
 it. To let them look at it from above as well, give the yard a piece of
 scenery of its own, with another id; its `desc if` can ask about
-`grating is open` too.
+`grating is open` too. If it should open from either side, make it one
+piece of scenery in both rooms instead, like the door in the next section.
 
 A direction can have several `if` exits, and a plain exit as well. The
 first `if` exit in the file that is so is the one the player takes, and
@@ -527,6 +540,49 @@ the plain exit when none of them is.
 
 When an action lists both `push` and `open` among its verbs, as this one
 does, the player can also type `push grating open` or `push open grating`.
+
+#### A door between two rooms
+
+A door is one thing seen from two rooms. Write it once, as scenery that is
+in both, and its actions work from either side:
+
+```
+room: store
+name: Store
+east if door is open: office
+no east: The office door is shut.
+
+room: office
+name: Office
+west if door is open: store
+no west: The door is shut.
+
+scenery: door
+name: the office door
+desc: A panelled door, shut.
+desc if door is open: The door stands open.
+in: store, office
+
+action: open door
+if: door is open
+text: It is open already.
+
+action: open door
+text: The door swings open.
+then: door is open
+
+action: close/shut door
+if: door is open
+text: The door clicks shut.
+then: door is not open
+```
+
+The player can examine, open and close the door from the store and from
+the office. Anything an action puts on or in scenery like this, such as a
+key in its lock, can be seen and taken from every room the scenery is in.
+
+An action that moves the scenery, as in `then: door is in yard`, leaves it
+in that one room only.
 
 #### Dark rooms
 

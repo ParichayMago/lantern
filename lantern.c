@@ -91,10 +91,12 @@ typedef struct {
     char *untouched; /* how it appears in its room until taken, or NULL */
     bool moved;      /* the player has carried it at some time */
     bool scenery; /* part of its room: can be examined but not taken */
-    char *where;  /* "in:" value: a room id, "inventory", "nowhere"; or NULL */
+    char *where;  /* "in:" value: room ids, "inventory", "nowhere"; or NULL */
     int home;     /* index of the room above it in the story file, or -1 */
     int where_line;
     int room; /* index of the room it is in now, CARRIED or NOWHERE */
+    int *also;        /* the other rooms scenery is in, if it is in several */
+    int also_count;
     int holder;       /* index of the scenery it is on or in, else -1 */
     const char *prep; /* "on" or "in" that scenery */
     Variant *variants;
@@ -1217,6 +1219,53 @@ static void check_tests(Parser *p)
             check_test(p, &story.actions[i].needs[j]);
 }
 
+/*
+ * Puts a piece of scenery in each of the rooms its "in:" line lists, as in
+ * "in: store, office" for a door that is seen from both.
+ */
+static void resolve_rooms(Parser *p, Object *object)
+{
+    char *text = copy_string(object->where), *id;
+    int room, i, count = 0, errors = p->errors;
+
+    if (!object->scenery)
+        story_error(p, object->where_line, "object \"%s\" is in \"%s\", "
+                    "but an object can only be in one place; only scenery "
+                    "can be in several rooms", object->id, object->where);
+    for (id = strtok(text, ", \t"); id && object->scenery;
+         id = strtok(NULL, ", \t")) {
+        room = find_room(id);
+        for (i = 0; i < object->also_count && object->also[i] != room; i++)
+            ;
+        if (room < 0 && strcmp(id, "and") == 0)
+            continue;
+        if (strcmp(id, "inventory") == 0 || (room < 0 &&
+                                             strcmp(id, "nowhere") == 0))
+            story_error(p, object->where_line, "scenery \"%s\" is in "
+                        "several rooms, so \"%s\" cannot be one of them",
+                        object->id, id);
+        else if (room < 0)
+            story_error(p, object->where_line,
+                        "scenery \"%s\" is in \"%s\", which is not a room",
+                        object->id, id);
+        else if (count > 0 && (object->room == room ||
+                               i < object->also_count))
+            story_error(p, object->where_line, "scenery \"%s\" is in "
+                        "\"%s\" twice", object->id, id);
+        else if (count++ == 0)
+            object->room = room;
+        else {
+            object->also = xrealloc(
+                object->also,
+                ((size_t)object->also_count + 1) * sizeof *object->also);
+            object->also[object->also_count++] = room;
+        }
+    }
+    if (count == 0 && p->errors == errors)
+        story_error(p, object->where_line, "\"in:\" needs a value");
+    free(text);
+}
+
 /* Turns the ids used by exits, objects, actions and "start:" into indices. */
 static void resolve_story(Parser *p)
 {
@@ -1273,6 +1322,8 @@ static void resolve_story(Parser *p)
                 story_error(p, object->line, "%s \"%s\" is not in any room: "
                             "it has no \"in:\" line and no room above it",
                             kind_of(object), object->id);
+        } else if (strpbrk(object->where, ", \t")) {
+            resolve_rooms(p, object);
         } else if (strcmp(object->where, "inventory") != 0) {
             object->room = find_room(object->where);
             if (object->room < 0 && strcmp(object->where, "nowhere") == 0)
@@ -1516,11 +1567,20 @@ enum {
     FELT = 16 /* also what the player can find again in the dark, by feel */
 };
 
-/* Where an object is. One resting on scenery is where the scenery is. */
-static int place_of(const Object *object)
+/*
+ * True if an object is in a place: a room, CARRIED or NOWHERE. Scenery may
+ * be in several rooms, and a thing resting on scenery is wherever that is.
+ */
+static bool is_at(const Object *object, int place)
 {
-    return object->holder >= 0 ? story.objects[object->holder].room
-                               : object->room;
+    int i;
+
+    if (object->holder >= 0)
+        object = &story.objects[object->holder];
+    for (i = 0; i < object->also_count; i++)
+        if (object->also[i] == place)
+            return true;
+    return object->room == place;
 }
 
 /*
@@ -1530,7 +1590,7 @@ static int place_of(const Object *object)
  */
 static bool in_the_dark(void)
 {
-    int i, place;
+    int i;
 
     if (!story.rooms[here].dark)
         return false;
@@ -1541,11 +1601,10 @@ static bool in_the_dark(void)
             continue;
         if (fact->room == here)
             return false;
-        if (fact->thing >= 0) {
-            place = place_of(&story.objects[fact->thing]);
-            if (place == here || place == CARRIED)
-                return false;
-        }
+        if (fact->thing >= 0 &&
+            (is_at(&story.objects[fact->thing], here) ||
+             is_at(&story.objects[fact->thing], CARRIED)))
+            return false;
     }
     return true;
 }
@@ -1558,14 +1617,13 @@ static bool in_scope(const Object *object, int scope)
      */
     if (object->room != CARRIED && in_the_dark())
         return (scope & FELT) != 0 && object->moved && !object->scenery &&
-               place_of(object) == here;
-    if (object->holder >= 0)
-        return story.objects[object->holder].room == here &&
-               (scope & RESTING) != 0;
+               is_at(object, here);
     if (object->room == CARRIED)
         return (scope & HELD) != 0;
-    if (object->room != here)
+    if (!is_at(object, here))
         return false;
+    if (object->holder >= 0)
+        return (scope & RESTING) != 0;
     return (scope & (object->scenery ? SCENERY : LOOSE)) != 0;
 }
 
@@ -1722,7 +1780,7 @@ static bool holds(const Statement *s)
     } else {
         object = &story.objects[s->thing];
         so = s->holder >= 0 ? object->holder == s->holder
-                            : place_of(object) == s->room;
+                            : is_at(object, s->room);
     }
     return so != s->negated;
 }
@@ -1731,6 +1789,7 @@ static bool holds(const Statement *s)
 static void move_object(int i, int room)
 {
     story.objects[i].room = room;
+    story.objects[i].also_count = 0;
     story.objects[i].holder = -1;
     if (room == CARRIED)
         story.objects[i].moved = true;
