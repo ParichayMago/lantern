@@ -40,6 +40,19 @@ The player can name an object by any words from its name, so a brass lamp
 answers to `lamp`, `brass` or `brass lamp`. Capitals and words like `the`
 are ignored.
 
+When the game can't find a thing the player names, it says what it could
+not match. A word that nothing in the story goes by is most likely a slip
+of the fingers, and the game says which word it is. Words it knows, for a
+thing that isn't in the room or in the player's hands, are given back:
+
+```
+> unlock dor with key
+I don't know the word "dor".
+
+> unlock door with key
+You can't see any key here.
+```
+
 `it` is the thing the player last named in a command, so there is no need
 to name it twice:
 
@@ -81,7 +94,7 @@ commas between them, and is told what came of each:
 > take key, hook and anchor
 a brass key: taken.
 an iron hook: taken.
-anchor: You can't see that here.
+I don't know the word "anchor".
 ```
 
 `take key and coin from drawer` works the same way. If the game has to ask
@@ -412,7 +425,7 @@ Keys for an action:
 
 An action can be written anywhere in the file. It works wherever the
 player can see the things it names, in the room or in their hands. If one
-of them is somewhere else, the player reads "You can't see that here."
+of them is somewhere else, the player reads "You can't see any crank here."
 
 #### The command
 
@@ -754,7 +767,7 @@ then: drawer is not open
 
 ```
 > take tin
-You can't see that here.
+You can't see any tin here.
 
 > put key in drawer
 The desk drawer isn't open.
@@ -776,7 +789,7 @@ The heavy ledger won't go in the desk drawer.
 The drawer slides shut.
 
 > take key
-You can't see that here.
+You can't see any key here.
 ```
 
 What goes after `holds` is the kind of thing the container takes: here,

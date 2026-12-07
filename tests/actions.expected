@@ -43,7 +43,7 @@ Exits: north, east and up.
 
 > The lever has done its work.
 
-> You can't see that here.
+> You can't see any crank here.
 
 > Loft
 
@@ -64,7 +64,7 @@ pieces.
 
 Clink.
 
-> You can't see that here.
+> You can't see any sack here.
 
 > You are carrying a silver coin, an iron crank, an iron bar and a bent nail.
 
@@ -92,7 +92,7 @@ Exits: south.
 
 > You can't put the iron crank on the rusty ring in the wall.
 
-> You can't see that here.
+> You can't see any sack here.
 
 > Dropped.
 
@@ -144,17 +144,17 @@ On the rusty winding post is an iron crank.
 In the rusty ring in the wall is an iron bar.
 Exits: south.
 
-> You can't see that there.
+> You can't see any bar there.
 
 > Which do you mean: an iron crank or an iron bar?
 
 > Taken.
 
-> You can't see that there.
+> You can't see any crank there.
 
 > Taken.
 
-> You can't see that there.
+> You can't see any bar there.
 
 > The bar slots through the ring.
 
@@ -182,11 +182,11 @@ On the rusty winding post is an iron crank.
 
 > You see nothing special about it.
 
-> You can't see that here.
+> You can't see any sack here.
 
 > You see nothing special about it.
 
-> You can't see that here.
+> I don't know the word "unicorn".
 
 > Dropped.
 
@@ -209,7 +209,7 @@ Exits: south.
 
 > The crank turns nothing by itself.
 
-> You can't see that here.
+> You can't see any sack here.
 
 > You can't tie the iron bar to the rusty winding post.
 
@@ -224,7 +224,7 @@ Exits: north, east and up.
 
 > The crank turns nothing by itself.
 
-> You can't see that here.
+> I don't know the word "unicorn".
 
 > Turn what?
 
@@ -232,7 +232,7 @@ Exits: north, east and up.
 
 > I don't understand that. Type "help" to see what you can do.
 
-> You can't see that here.
+> I don't know the word "unicorn".
 
 > Put what?
 

@@ -32,6 +32,7 @@ check takeover play tests/takeover.story tests/takeover.in
 check it play tests/it.story tests/it.in
 check several play tests/several.story tests/several.in
 check then play tests/then.story tests/then.in
+check unseen play tests/unseen.story tests/unseen.in
 check broken ./lantern tests/broken.story
 
 if ! command -v python3 > /dev/null; then

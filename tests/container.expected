@@ -6,7 +6,7 @@ Exits: down.
 
 > The drawer is shut.
 
-> You can't see that here.
+> You can't see any tin here.
 
 > The drawer is shut.
 
@@ -61,15 +61,15 @@ Exits: down.
 
 > The drawer is shut.
 
-> You can't see that here.
+> You can't see any key here.
 
-> You can't see that there.
+> You can't see any key there.
 
 > There is nothing here to take.
 
 > Something slides about inside.
 
-> You can't see that here.
+> You can't see any key here.
 
 > The drawer slides open.
 
@@ -100,7 +100,7 @@ a heavy ledger: taken.
 
 > There is nothing there to take.
 
-> You can't see that here.
+> I don't know the word "unicorn".
 
 > The drawer slides shut.
 
@@ -127,7 +127,7 @@ a heavy ledger: taken.
 
 > You can't put the key in the heavy ledger.
 
-> You can't see that here.
+> I don't know the word "unicorn".
 
 > You put the heavy ledger in the basket.
 

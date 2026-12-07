@@ -1961,6 +1961,17 @@ static int name_match(int found)
     return found;
 }
 
+/* True if the word by itself is what the story calls some thing. */
+static bool names_a_thing(char *word)
+{
+    int i;
+
+    for (i = 0; i < story.object_count; i++)
+        if (describes(&word, 1, &story.objects[i]))
+            return true;
+    return false;
+}
+
 enum { NOTHING = -1, UNCLEAR = -2 };
 
 static void ask_question(void)
@@ -2224,18 +2235,6 @@ static bool story_does(const char *verb, int i, bool listed)
                       listed ? story.objects[i].name : NULL);
 }
 
-/* What the player is told when what they named isn't to be seen. */
-static const char *unseen(void)
-{
-    return in_the_dark() ? "It is too dark to see."
-                         : "You can't see that here.";
-}
-
-static void cant_see(void)
-{
-    stumped("%s", unseen());
-}
-
 static void examine_object(int i)
 {
     const Object *object = &story.objects[i];
@@ -2280,34 +2279,84 @@ static void say_of(const char *label, const char *text)
         say("%s", text);
 }
 
+/* The words with spaces between them. The caller frees the result. */
+static char *join_words(char **words, int count)
+{
+    size_t size = 1;
+    char *out;
+    int i;
+
+    for (i = 0; i < count; i++)
+        size += strlen(words[i]) + 1;
+    out = xrealloc(NULL, size);
+    out[0] = '\0';
+    for (i = 0; i < count; i++) {
+        if (i > 0)
+            strcat(out, " ");
+        strcat(out, words[i]);
+    }
+    return out;
+}
+
 /*
  * Says why the thing the player's words are for can't be taken or dropped.
  * If it is one of several, those words go first to show which one.
  */
 static void refuse(char **words, int count, const char *why)
 {
-    size_t size = 1;
-    char *label;
-    int i;
+    char *label = join_words(words, count);
 
-    for (i = 0; i < count; i++)
-        size += strlen(words[i]) + 1;
-    label = xrealloc(NULL, size);
-    label[0] = '\0';
-    for (i = 0; i < count; i++) {
-        if (i > 0)
-            strcat(label, " ");
-        strcat(label, words[i]);
-    }
     say_of(label, why);
     free(label);
 }
 
-/* Likewise, where the thing is nowhere to be found. */
-static void not_found(char **words, int count, const char *why)
+static bool is_known(char *word);
+
+/*
+ * If one of the words is none the game knows, tells the player which, so
+ * that a slip of the fingers can be told from a thing that is somewhere
+ * else. Returns false if it knows them all.
+ */
+static bool unknown_word(char **words, int count)
 {
+    int i;
+
+    for (i = 0; i < count; i++)
+        if (!is_known(words[i])) {
+            stumped("I don't know the word \"%s\".", words[i]);
+            return true;
+        }
+    return false;
+}
+
+/*
+ * Tells the player that the thing their words are for isn't to be seen
+ * `where` it was looked for, which is "here" or "there". The words are
+ * given back as the thing's name if each is a word some thing goes by,
+ * which "it", "and" and "all" are not taken to be.
+ */
+static void cant_see(char **words, int count, const char *where)
+{
+    char *name, that[32];
+    bool plain = true;
+    int i;
+
+    if (unknown_word(words, count))
+        return;
     baffled = true;
-    refuse(words, count, why);
+    for (i = 0; i < count; i++)
+        if (strcmp(words[i], "it") == 0 || strcmp(words[i], "and") == 0 ||
+            !names_a_thing(words[i]))
+            plain = false;
+    name = join_words(words, count);
+    sprintf(that, "You can't see that %s.", where);
+    if (in_the_dark())
+        say_of(name, "It is too dark to see.");
+    else if (plain)
+        say("You can't see any %s %s.", name, where);
+    else
+        say_of(name, that);
+    free(name);
 }
 
 static void take_object(int i)
@@ -2346,7 +2395,7 @@ static void examine(char **words, int count)
     }
     i = pick_object(words, count, REACH, examine_object);
     if (i == NOTHING)
-        cant_see();
+        cant_see(words, count, "here");
     else if (i != UNCLEAR)
         examine_object(i);
 }
@@ -2441,15 +2490,18 @@ static void take_or_drop(char **words, int count, bool taking)
             else if (i != UNCLEAR)
                 take_scenery(i);
         } else {
-            not_found(words, count, unseen());
+            cant_see(words, count, "here");
         }
         return;
     }
     if (i == NOTHING) {
-        if (name_match(find_objects(words, count, LOOSE | SCENERY | RESTING)))
+        n = find_objects(words, count, LOOSE | SCENERY | RESTING);
+        if (name_match(n)) {
             refuse(words, count, "You aren't carrying that.");
-        else
-            not_found(words, count, "You don't have that.");
+        } else if (!unknown_word(words, count)) {
+            baffled = true;
+            refuse(words, count, "You don't have that.");
+        }
         return;
     }
     action(i);
@@ -2497,7 +2549,7 @@ static void take_from(char **words, int count, char **holder, int holder_count)
     if (is_all(words, count)) {
         i = pick_object(holder, holder_count, SCENERY, take_all_from);
         if (i == NOTHING)
-            not_found(words, count, unseen());
+            cant_see(holder, holder_count, "here");
         else if (i != UNCLEAR)
             take_all_from(i);
         return;
@@ -2509,11 +2561,14 @@ static void take_from(char **words, int count, char **holder, int holder_count)
             matches[n++] = matches[i];
     }
     i = pick_match(n, take_object);
-    if (i == NOTHING)
-        not_found(words, count,
-                  in_the_dark() ? unseen() : "You can't see that there.");
-    else if (i != UNCLEAR)
+    if (i == UNCLEAR || (i == NOTHING && unknown_word(words, count)))
+        return;
+    if (i != NOTHING)
         take_object(i);
+    else if (in_the_dark() || find_objects(holder, holder_count, SCENERY))
+        cant_see(words, count, "there");
+    else
+        cant_see(holder, holder_count, "here");
 }
 
 /*
@@ -2773,7 +2828,7 @@ static void first_chosen(int i)
     }
     i = pick_object(command.second, command.second_count, REACH, perform);
     if (i == NOTHING)
-        cant_see();
+        cant_see(command.second, command.second_count, "here");
     else if (i != UNCLEAR)
         perform(i);
 }
@@ -2866,14 +2921,18 @@ static void story_command(char **words, int count)
     for (i = split + 1; split && i < count; i++)
         command.second[command.second_count++] = copy_string(words[i]);
 
-    if (split && is_all(words + 1, split - 1) && strcmp(verb, "put") == 0)
-        i = pick_object(command.second, command.second_count, REACH,
-                        action = put_all);
-    else
-        i = pick_object(words + 1, (split ? split : count) - 1, REACH,
-                        action = first_chosen);
+    if (split && is_all(words + 1, split - 1) && strcmp(verb, "put") == 0) {
+        words = command.second;
+        n = command.second_count;
+        action = put_all;
+    } else {
+        words++;
+        n = (split ? split : count) - 1;
+        action = first_chosen;
+    }
+    i = pick_object(words, n, REACH, action);
     if (i == NOTHING)
-        cant_see();
+        cant_see(words, n, "here");
     else if (i != UNCLEAR)
         action(i);
 }
@@ -2998,14 +3057,28 @@ static bool is_command_word(const char *word)
     return verb != V_UNKNOWN && verb != V_PUT;
 }
 
-/* True if the word by itself is what the story calls some thing. */
-static bool names_a_thing(char *word)
+/*
+ * True if the word is one the game knows: one that some thing in the story
+ * goes by, or one that commands are made of.
+ */
+static bool is_known(char *word)
 {
-    int i;
+    static const char *const others[] = {
+        "put", "all", "everything", "it", "and", "then", "around",
+    };
+    size_t k;
+    int i, j;
 
-    for (i = 0; i < story.object_count; i++)
-        if (describes(&word, 1, &story.objects[i]))
+    if (names_a_thing(word) || is_command_word(word) ||
+        find_direction(word, true) >= 0 || find_preposition(word) >= 0)
+        return true;
+    for (k = 0; k < sizeof others / sizeof others[0]; k++)
+        if (strcmp(word, others[k]) == 0)
             return true;
+    for (i = 0; i < story.action_count; i++)
+        for (j = 0; j < story.actions[i].verb_count; j++)
+            if (has_word(story.actions[i].verbs[j], word))
+                return true;
     return false;
 }
 

@@ -40,14 +40,14 @@ an oil lamp: taken.
 lamp: You already have that.
 
 > hook: You already have that.
-unicorn: You can't see that here.
+I don't know the word "unicorn".
 beam: You can't take that.
 an old nest: It falls to dust in your fingers.
 a dead wasp: You would rather not.
 
 > a hook: dropped.
 beam: You aren't carrying that.
-unicorn: You don't have that.
+I don't know the word "unicorn".
 an oil lamp: dropped.
 
 > You see nothing special about it.
@@ -80,9 +80,9 @@ a dead wasp: You would rather not.
 > a coin: taken.
 a ring: taken.
 
-> coin: You can't see that there.
-lamp: You can't see that there.
-ring: You can't see that there.
+> You can't see any coin there.
+You can't see any lamp there.
+You can't see any ring there.
 
 > a coin: dropped.
 a ring: dropped.
@@ -103,7 +103,7 @@ a ring: dropped.
 hook: You aren't carrying that.
 
 > There is nothing there to take.
-lamp: You can't see that there.
+You can't see any lamp there.
 
 > Taken.
 
@@ -112,7 +112,7 @@ lamp: You can't see that there.
 > You can't see that here.
 
 > lamp: You already have that.
-bone: You can't see that here.
+You can't see any bone here.
 
 > It is pitch dark.
 
