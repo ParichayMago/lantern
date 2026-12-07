@@ -111,7 +111,7 @@ desc if gate is open: Open.
 
 action: turn
 action: turn the crank
-action: take crank
+action: go crank
 action: n crank
 action: put crank down
 action: on crank
@@ -179,7 +179,7 @@ dark: Blacker.
 object: torch
 dark: Dim.
 
-action: put down torch
+action: pick up/prise torch from weed
 action: take off torch
 action: blow out the torch
 action: put out/ torch

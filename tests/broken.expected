@@ -76,7 +76,7 @@ tests/broken.story:225: "is:" lists words of your own, such as "is: small"; "now
 tests/broken.story:230: object "pin" starts in "bin", so its "untouched:" text would never be printed
 tests/broken.story:112: an action is a verb and the id of a thing, as in "turn crank", or a verb and two things with a word such as "on" between them, as in "put crank on post"; this one is "turn"
 tests/broken.story:113: action "turn the crank": leave out "the"; an action names a thing by its id alone, as in "turn crank"
-tests/broken.story:114: an action cannot use the verb "take", because "take" is a command lantern already carries out itself
+tests/broken.story:114: an action cannot use the verb "go", because "go" is a command lantern already carries out itself
 tests/broken.story:115: an action cannot use the verb "n", because "n" is a command lantern already carries out itself
 tests/broken.story:116: action "put crank down": "down" is not an object or scenery
 tests/broken.story:116: action "put crank down" has no "text:" line, so the player would not be told what happened
@@ -98,8 +98,8 @@ tests/broken.story:143: "gate is on post": scenery cannot be put on or in anothe
 tests/broken.story:145: "then:" should read like "gate is raised", "gate is not raised", "crank is on post" or "crank is nowhere", one to a line, but this is "crank is nowhere and gate is raised"
 tests/broken.story:152: action "turn crank" can never happen: the action on line 123 is for the same command, comes first and has no "if:" line, so it is always the one used; put the action that should be tried first above it
 tests/broken.story:156: action "wind crank" has no "text:" line, so the player would not be told what happened
-tests/broken.story:182: an action cannot use the verb "put down", because "put down" is a command lantern already carries out itself
-tests/broken.story:183: an action cannot use the verb "take off", because "take" is a command lantern already carries out itself
+tests/broken.story:182: action "pick up/prise torch from weed": an action for "take" names one thing, as in "take torch", and is used however the player words that command; an "if:" line can say where the thing has to be
+tests/broken.story:183: an action cannot use the verb "take off", because "take" is a command lantern already carries out itself; an action can be for "take" alone, as in "take crank"
 tests/broken.story:184: action "blow out the torch": leave out "the"; an action names a thing by its id alone, as in "turn crank"
 tests/broken.story:185: action "put out/ torch" has a "/" with no verb beside it
 tests/broken.story:186: "out" is not a word lantern knows for joining two things; use one such as "on", "in", "with", "to", "at", "from", "under", "over", "through" or "behind"

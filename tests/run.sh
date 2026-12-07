@@ -28,6 +28,7 @@ check actions play tests/actions.story tests/actions.in
 check dark play tests/dark.story tests/dark.in
 check shared play tests/shared.story tests/shared.in
 check container play tests/container.story tests/container.in
+check takeover play tests/takeover.story tests/takeover.in
 check broken ./lantern tests/broken.story
 
 if ! command -v python3 > /dev/null; then

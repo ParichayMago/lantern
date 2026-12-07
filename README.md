@@ -362,8 +362,10 @@ or `turn on lamp`. With a verb of two words, the player can type the second
 word before the thing or after it: `put out lantern` or `put lantern out`.
 
 The verb can't start with a word that lantern carries out itself, such as
-`take`, `drop` or `examine`. `put` is free to use, because lantern only
-acts on it in `put down`.
+`go` or `look`. `put` is free to use, because lantern only acts on it in
+`put down`. `take`, `drop` and `examine` can be used in one way, described
+under
+[Changing what take, drop and examine do](#changing-what-take-drop-and-examine-do).
 
 The things are named by their ids. The player names them the usual way, so
 if the crank has `words: handle`, then `turn handle` works too.
@@ -449,6 +451,64 @@ crank on the post, `if: crank is in sluice` is so.
 An action like this puts one particular thing in one particular place. For
 a drawer or a box that takes whatever the player chooses to put in it, see
 [Containers](#containers).
+
+#### Changing what take, drop and examine do
+
+Lantern carries out `take`, `drop` and `examine` itself, but an action can
+take one of them over for one particular thing. The player then reads the
+action's text in place of the usual reply, and the thing stays where it is
+unless a `then` line moves it. Here a dead crab on the shore can't be
+picked up, and the crank won't come back off the post once the gate is up:
+
+```
+scenery: crab
+name: a dead crab
+
+action: take crab
+text: You get as far as bending down. The smell changes your mind.
+
+action: take crank
+if: gate is raised
+if: crank is on post
+text: The weight of the gate holds the crank fast on the post.
+```
+
+```
+> take crab
+You get as far as bending down. The smell changes your mind.
+```
+
+```
+> take crank
+The weight of the gate holds the crank fast on the post.
+
+> take all
+an iron crank: The weight of the gate holds the crank fast on the post.
+```
+
+The action is used however the player asks: `get crab`, `pick up crab`,
+`take crank from post` and `take all` all come to it. When its `if` lines
+are not all so, lantern does the usual thing, so until the gate is raised
+the crank comes off the post with "Taken."
+
+- The action names one thing. `action: take crank from post` is not
+  allowed; say where the thing has to be with an `if` line, as above.
+- Any of the player's words for the command will do as the verb, and they
+  all mean the same: `take`, `get`, `grab`, `remove` and `pick up`; `drop`
+  and `put down`; `examine`, `x`, `inspect` and `look at`. You can list
+  words of your own beside them, as in `action: take/prise crab`.
+- An action for `take` is for a thing the player can see and isn't
+  carrying, and it works for scenery as well as objects. An action for
+  `drop` is for a thing the player is carrying.
+- To let the thing be taken but say something of your own, move it
+  yourself with `then: crank is in inventory`.
+- An action for `examine` replaces the whole reply, including the list of
+  what is on or in the thing. For a description that only needs to change,
+  `desc if` is simpler; use an action when examining should change
+  something, such as finding a key.
+
+The other commands lantern carries out itself, such as `go`, `look` and
+`inventory`, can't be taken over.
 
 #### Descriptions that change
 

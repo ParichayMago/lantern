@@ -1030,6 +1030,7 @@ static bool has_all(char **list, int count, char **wanted, int wanted_count)
 }
 
 static bool is_command_word(const char *word);
+static const char *own_verb(const char *verb);
 
 /*
  * True if the text can be one of an action's verbs: one word such as
@@ -1048,11 +1049,17 @@ static bool check_verb(Parser *p, int line, const char *verb)
         story_error(p, line, "\"%s\" cannot be an action's verb; a verb is "
                     "one word, such as \"turn\", or two, such as \"put "
                     "out\"", verb);
-    else if (is_command_word(first) || find_direction(first, true) >= 0 ||
-             strcmp(verb, "put down") == 0)
+    else if (own_verb(verb))
+        ok = true;
+    else if (own_verb(first))
         story_error(p, line, "an action cannot use the verb \"%s\", "
                     "because \"%s\" is a command lantern already carries out "
-                    "itself", verb, strcmp(verb, "put down") ? first : verb);
+                    "itself; an action can be for \"%s\" alone, as in \"%s "
+                    "crank\"", verb, first, first, first);
+    else if (is_command_word(first) || find_direction(first, true) >= 0)
+        story_error(p, line, "an action cannot use the verb \"%s\", "
+                    "because \"%s\" is a command lantern already carries out "
+                    "itself", verb, first);
     else if (find_preposition(first) >= 0 || is_article(first, strlen(first)))
         story_error(p, line, "\"%s\" cannot be an action's verb; start the "
                     "action with what the player does, as in \"turn crank\"",
@@ -1112,8 +1119,11 @@ static int split_verbs(Parser *p, const StoryAction *action, char **parts,
         if (ok && p)
             ok = check_verb(p, line, verb);
         if (ok) {
+            /* "get" and "pick up" are kept as the "take" they stand for. */
+            const char *own = own_verb(verb);
+
             *list = xrealloc(*list, ((size_t)n + 1) * sizeof **list);
-            (*list)[n++] = copy_string(verb);
+            (*list)[n++] = copy_string(own ? own : verb);
         }
     }
     free(joined);
@@ -1214,6 +1224,16 @@ static void parse_action(Parser *p, StoryAction *action)
             split_verbs(p, action, parts, count - 1, &action->verbs);
         action->ids[0] = copy_string(parts[count - 1]);
     }
+    for (i = 0; two && i < action->verb_count; i++)
+        if (own_verb(action->verbs[i])) {
+            story_error(p, action->line, "action \"%s\": an action for "
+                        "\"%s\" names one thing, as in \"%s %s\", and is "
+                        "used however the player words that command; an "
+                        "\"if:\" line can say where the thing has to be",
+                        action->command, action->verbs[i], action->verbs[i],
+                        action->ids[0]);
+            break;
+        }
     if (count < 2 || c != NULL || (action->verb_count == 0 &&
                                    p->errors == errors))
         story_error(p, action->line, "an action is a verb and the id of a "
@@ -2098,6 +2118,64 @@ static void go(int dir)
     look();
 }
 
+static bool has_verb(const StoryAction *action, const char *verb)
+{
+    int i;
+
+    for (i = 0; i < action->verb_count; i++)
+        if (strcmp(action->verbs[i], verb) == 0)
+            return true;
+    return false;
+}
+
+/*
+ * Carries out the first action in the story that is for this command and
+ * whose "if:" lines all hold. `also` is NULL if the player used one verb,
+ * and `second` is -1 if the player named one thing. If `item` is not NULL
+ * it is put before the text, as each thing's name is in what "take all"
+ * prints. Returns false if there is no such action.
+ */
+static bool run_action(const char *verb, const char *also, int first,
+                       int prep_row, int second, const char *item)
+{
+    int i, j;
+
+    for (i = 0; i < story.action_count; i++) {
+        const StoryAction *action = &story.actions[i];
+
+        if (!has_verb(action, verb) || (also && !has_verb(action, also)) ||
+            action->things[0] != first || action->things[1] != second)
+            continue;
+        if (second >= 0 && !(action->preps & 1u << prep_row))
+            continue;
+        for (j = 0; j < action->need_count; j++)
+            if (!holds(&action->needs[j]))
+                break;
+        if (j < action->need_count)
+            continue;
+        if (item)
+            say("%s: %s", item, action->text);
+        else
+            say("%s", action->text);
+        for (j = 0; j < action->change_count; j++)
+            make_so(&action->changes[j]);
+        return true;
+    }
+    return false;
+}
+
+/*
+ * Lets the story take over "take", "drop" or "examine" for one thing: it
+ * carries out the story's action for that, if there is one whose "if:"
+ * lines all hold. `listed` is true if the thing is one of several, as in
+ * "take all". Returns false if the engine is to do the usual.
+ */
+static bool story_does(const char *verb, int i, bool listed)
+{
+    return run_action(verb, NULL, i, -1, -1,
+                      listed ? story.objects[i].name : NULL);
+}
+
 /* Tells the player that what they named isn't to be seen. */
 static void cant_see(void)
 {
@@ -2111,6 +2189,8 @@ static void examine_object(int i)
         current_desc(object->desc, object->variants, object->variant_count);
     bool described = desc && *desc;
 
+    if (story_does("examine", i, false))
+        return;
     if (described)
         say("%s", desc);
     if (!say_contents(i) && !described)
@@ -2119,14 +2199,25 @@ static void examine_object(int i)
 
 static void take_object(int i)
 {
+    if (story_does("take", i, false))
+        return;
     move_object(i, CARRIED);
     say("Taken.");
 }
 
 static void drop_object(int i)
 {
+    if (story_does("drop", i, false))
+        return;
     move_object(i, here);
     say("Dropped.");
+}
+
+/* Scenery is only taken, or not, as a story's own action for it says. */
+static void take_scenery(int i)
+{
+    if (!story_does("take", i, false))
+        say("You can't take that.");
 }
 
 static void examine(char **words, int count)
@@ -2165,6 +2256,25 @@ static bool is_all(char **words, int count)
                           strcmp(words[0], "everything") == 0);
 }
 
+/*
+ * Lists into matches the scenery the words describe that the story has an
+ * action for taking. Returns how many there are.
+ */
+static int scenery_to_take(char **words, int count)
+{
+    int i, j, n = 0, found = find_objects(words, count, SCENERY);
+
+    for (i = 0; i < found; i++)
+        for (j = 0; j < story.action_count; j++)
+            if (has_verb(&story.actions[j], "take") &&
+                story.actions[j].things[0] == matches[i] &&
+                story.actions[j].things[1] < 0) {
+                matches[n++] = matches[i];
+                break;
+            }
+    return n;
+}
+
 /* Takes things from the room, or drops things into it. */
 static void take_or_drop(char **words, int count, bool taking)
 {
@@ -2186,6 +2296,10 @@ static void take_or_drop(char **words, int count, bool taking)
             say(taking ? "There is nothing here to take."
                        : "You are carrying nothing.");
         for (i = 0; i < n; i++) {
+            /* An action for an earlier one may have moved this one away. */
+            if (!in_scope(&story.objects[matches[i]], from) ||
+                story_does(taking ? "take" : "drop", matches[i], true))
+                continue;
             move_object(matches[i], to);
             say("%s: %s", story.objects[matches[i]].name,
                 taking ? "taken." : "dropped.");
@@ -2197,12 +2311,17 @@ static void take_or_drop(char **words, int count, bool taking)
     if (i == UNCLEAR)
         return;
     if (i == NOTHING && taking) {
-        if (find_objects(words, count, HELD))
+        if (find_objects(words, count, HELD)) {
             say("You already have that.");
-        else if (find_objects(words, count, SCENERY))
-            say("You can't take that.");
-        else
+        } else if (find_objects(words, count, SCENERY)) {
+            i = pick_match(scenery_to_take(words, count), take_scenery);
+            if (i == NOTHING)
+                say("You can't take that.");
+            else if (i != UNCLEAR)
+                take_scenery(i);
+        } else {
             cant_see();
+        }
         return;
     }
     if (i == NOTHING) {
@@ -2234,6 +2353,10 @@ static void take_all_from(int holder)
     if (n == 0)
         say("There is nothing there to take.");
     for (i = 0; i < n; i++) {
+        /* An action for an earlier one may have moved this one away. */
+        if (story.objects[matches[i]].holder != holder ||
+            story_does("take", matches[i], true))
+            continue;
         move_object(matches[i], CARRIED);
         say("%s: taken.", story.objects[matches[i]].name);
     }
@@ -2301,16 +2424,6 @@ static struct {
     int first; /* the first thing, once it is known */
 } command;
 
-static bool has_verb(const StoryAction *action, const char *verb)
-{
-    int i;
-
-    for (i = 0; i < action->verb_count; i++)
-        if (strcmp(action->verbs[i], verb) == 0)
-            return true;
-    return false;
-}
-
 /* True if some action has the verb, and also the second verb if not NULL. */
 static bool is_story_verb(const char *verb, const char *also)
 {
@@ -2354,38 +2467,6 @@ static const char *find_story_verb(const char *word, const char **after,
             }
         }
     return NULL;
-}
-
-/*
- * Carries out the first action in the story that is for this command and
- * whose "if:" lines all hold. `also` is NULL if the player used one verb,
- * and `second` is -1 if the player named one thing. Returns false if there
- * is no such action.
- */
-static bool run_action(const char *verb, const char *also, int first,
-                       int prep_row, int second)
-{
-    int i, j;
-
-    for (i = 0; i < story.action_count; i++) {
-        const StoryAction *action = &story.actions[i];
-
-        if (!has_verb(action, verb) || (also && !has_verb(action, also)) ||
-            action->things[0] != first || action->things[1] != second)
-            continue;
-        if (second >= 0 && !(action->preps & 1u << prep_row))
-            continue;
-        for (j = 0; j < action->need_count; j++)
-            if (!holds(&action->needs[j]))
-                break;
-        if (j < action->need_count)
-            continue;
-        say("%s", action->text);
-        for (j = 0; j < action->change_count; j++)
-            make_so(&action->changes[j]);
-        return true;
-    }
-    return false;
 }
 
 /*
@@ -2474,7 +2555,7 @@ static void perform(int second)
     const char *verb = command.verb, *prep;
 
     if (run_action(verb, command.also, command.first, command.prep_row,
-                   second))
+                   second, NULL))
         return;
     first = the_name(command.first);
     if (second >= 0) {
@@ -2687,9 +2768,34 @@ static Verb find_verb(const char *word)
 }
 
 /*
+ * The command of the engine's own that a verb of one or two words stands
+ * for, if it is one that is done to a thing, so that a story's action can
+ * take it over for that thing: "take", "drop" or "examine". NULL if not.
+ */
+static const char *own_verb(const char *verb)
+{
+    if (strcmp(verb, "pick up") == 0)
+        return "take";
+    if (strcmp(verb, "put down") == 0)
+        return "drop";
+    if (strcmp(verb, "look at") == 0)
+        return "examine";
+    switch (find_verb(verb)) {
+    case V_TAKE:
+        return "take";
+    case V_DROP:
+        return "drop";
+    case V_EXAMINE:
+        return "examine";
+    default:
+        return NULL;
+    }
+}
+
+/*
  * True if the word is a verb the engine carries out itself, which a story's
- * actions therefore can't use. "put" is left free for "put crank on post";
- * the engine only takes it as "put down".
+ * actions therefore can't start another verb with. "put" is left free for
+ * "put crank on post"; the engine only takes it as "put down".
  */
 static bool is_command_word(const char *word)
 {
