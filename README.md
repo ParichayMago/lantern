@@ -89,6 +89,30 @@ which thing is meant by one of them, it goes on with the rest once the
 player has answered. A name with `and` in it, such as a salt and pepper
 set, is still one thing. Other commands are for one thing at a time.
 
+A line can hold several commands, with `then` or a full stop between them.
+They are carried out in order:
+
+```
+> take lamp then go north. drop lamp
+Taken.
+
+Garden
+A small walled garden, more beans than flowers. The kitchen door is to the
+south, and a tarred shed leans against the east wall.
+
+You can see a green apple here.
+Exits: south and east.
+
+Dropped.
+```
+
+`and then` and `, then` do the same as `then`. If the game doesn't
+understand one of the commands, or can't find the thing it names, it stops
+there and says that it has left the rest of the line undone. A command it
+understands but can't carry out, such as walking where there is no exit,
+doesn't stop the rest. If it has to ask which thing is meant, the rest are
+carried out once the player has answered.
+
 ## Writing a story
 
 [stories/cottage.story](stories/cottage.story) is a complete small story

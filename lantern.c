@@ -1660,22 +1660,48 @@ static void print_wrapped(const char *text)
         putchar('\n');
 }
 
-/* printf, but word-wrapped and followed by a newline. */
-static void say(const char *format, ...)
+/* vprintf, but word-wrapped and followed by a newline. */
+static void vsay(const char *format, va_list args)
 {
-    va_list args, again;
+    va_list again;
     char *text;
     int len;
 
-    va_start(args, format);
     va_copy(again, args);
-    len = vsnprintf(NULL, 0, format, args);
-    va_end(args);
-    text = xrealloc(NULL, (size_t)len + 1);
-    vsnprintf(text, (size_t)len + 1, format, again);
+    len = vsnprintf(NULL, 0, format, again);
     va_end(again);
+    text = xrealloc(NULL, (size_t)len + 1);
+    vsnprintf(text, (size_t)len + 1, format, args);
     print_wrapped(text);
     free(text);
+}
+
+/* printf, but word-wrapped and followed by a newline. */
+static void say(const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    vsay(format, args);
+    va_end(args);
+}
+
+/*
+ * True once the command being carried out has turned out to be one the game
+ * can't make out, or to name a thing that isn't to be found. The commands
+ * after it on the same line are then left undone.
+ */
+static bool baffled;
+
+/* Like say, for telling the player that the command is such a one. */
+static void stumped(const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    vsay(format, args);
+    va_end(args);
+    baffled = true;
 }
 
 /* Joins items as "a, b and c" (or "... or c"). The caller frees the result. */
@@ -2207,7 +2233,7 @@ static const char *unseen(void)
 
 static void cant_see(void)
 {
-    say("%s", unseen());
+    stumped("%s", unseen());
 }
 
 static void examine_object(int i)
@@ -2277,6 +2303,13 @@ static void refuse(char **words, int count, const char *why)
     free(label);
 }
 
+/* Likewise, where the thing is nowhere to be found. */
+static void not_found(char **words, int count, const char *why)
+{
+    baffled = true;
+    refuse(words, count, why);
+}
+
 static void take_object(int i)
 {
     named = i;
@@ -2308,7 +2341,7 @@ static void examine(char **words, int count)
     int i;
 
     if (count == 0) {
-        say("Examine what?");
+        stumped("Examine what?");
         return;
     }
     i = pick_object(words, count, REACH, examine_object);
@@ -2370,7 +2403,7 @@ static void take_or_drop(char **words, int count, bool taking)
     int i, n;
 
     if (count == 0) {
-        say(taking ? "Take what?" : "Drop what?");
+        stumped(taking ? "Take what?" : "Drop what?");
         return;
     }
     if (take_several(words, count, taking, NULL, 0))
@@ -2408,7 +2441,7 @@ static void take_or_drop(char **words, int count, bool taking)
             else if (i != UNCLEAR)
                 take_scenery(i);
         } else {
-            refuse(words, count, unseen());
+            not_found(words, count, unseen());
         }
         return;
     }
@@ -2416,7 +2449,7 @@ static void take_or_drop(char **words, int count, bool taking)
         if (name_match(find_objects(words, count, LOOSE | SCENERY | RESTING)))
             refuse(words, count, "You aren't carrying that.");
         else
-            refuse(words, count, "You don't have that.");
+            not_found(words, count, "You don't have that.");
         return;
     }
     action(i);
@@ -2464,7 +2497,7 @@ static void take_from(char **words, int count, char **holder, int holder_count)
     if (is_all(words, count)) {
         i = pick_object(holder, holder_count, SCENERY, take_all_from);
         if (i == NOTHING)
-            refuse(words, count, unseen());
+            not_found(words, count, unseen());
         else if (i != UNCLEAR)
             take_all_from(i);
         return;
@@ -2477,8 +2510,8 @@ static void take_from(char **words, int count, char **holder, int holder_count)
     }
     i = pick_match(n, take_object);
     if (i == NOTHING)
-        refuse(words, count,
-               in_the_dark() ? unseen() : "You can't see that there.");
+        not_found(words, count,
+                  in_the_dark() ? unseen() : "You can't see that there.");
     else if (i != UNCLEAR)
         take_object(i);
 }
@@ -2721,10 +2754,10 @@ static void perform(int second)
             say("You can't %s %s %s %s.", verb, first, command.prep, other);
         free(other);
     } else if ((prep = joining_word(verb, command.first)) != NULL) {
-        say("%c%s %s %s what?", toupper((unsigned char)verb[0]), verb + 1,
-            first, prep);
+        stumped("%c%s %s %s what?", toupper((unsigned char)verb[0]),
+                verb + 1, first, prep);
     } else if (strcmp(verb, "put") == 0) {
-        say("Put %s where?", first);
+        stumped("Put %s where?", first);
     } else {
         say("You can't %s %s.", verb, first);
     }
@@ -2766,7 +2799,8 @@ static void put_all(int second)
 
 static void not_understood(void)
 {
-    say("I don't understand that. Type \"help\" to see what you can do.");
+    stumped("I don't understand that. Type \"help\" to see what you can "
+            "do.");
 }
 
 /*
@@ -2792,7 +2826,7 @@ static void story_command(char **words, int count)
         verb = words[0];
     count = n + 1;
     if (count == 1) {
-        say("%c%s what?", toupper((unsigned char)verb[0]), verb + 1);
+        stumped("%c%s what?", toupper((unsigned char)verb[0]), verb + 1);
         return;
     }
     /*
@@ -2964,25 +2998,37 @@ static bool is_command_word(const char *word)
     return verb != V_UNKNOWN && verb != V_PUT;
 }
 
+/* True if the word by itself is what the story calls some thing. */
+static bool names_a_thing(char *word)
+{
+    int i;
+
+    for (i = 0; i < story.object_count; i++)
+        if (describes(&word, 1, &story.objects[i]))
+            return true;
+    return false;
+}
+
 /*
  * True if one of the words is "it" and it can't stand for anything: the
  * player has named no thing yet, and no thing in the story is called that.
  */
 static bool it_is_nothing(char **words, int count)
 {
-    char *word = NULL;
     int i;
 
     for (i = 0; i < count; i++)
         if (strcmp(words[i], "it") == 0)
-            word = words[i];
-    if (!word || it >= 0)
-        return false;
-    for (i = 0; i < story.object_count; i++)
-        if (describes(&word, 1, &story.objects[i]))
-            return false;
-    return true;
+            return it < 0 && !names_a_thing(words[i]);
+    return false;
 }
+
+/*
+ * The commands of a line that come after one the player was asked a
+ * question about, as "go down" does in "take key then go down". They are
+ * carried out once the player has answered. NULL if there are none.
+ */
+static char *waiting;
 
 /* Carries out one line typed by the player. Returns false to stop playing. */
 static bool carry_out(char *line)
@@ -2993,6 +3039,7 @@ static bool carry_out(char *line)
     bool story_verb;
     Verb verb;
 
+    baffled = false;
     /* A question only waits for the very next line. */
     question.count = 0;
     if (choices && count > 0 && answer(words, count, choices)) {
@@ -3004,9 +3051,11 @@ static bool carry_out(char *line)
     /* An answer is part of the command that asked, so "it" is as it was. */
     it = named;
     forget_several();
+    free(waiting);
+    waiting = NULL;
 
     if (count < 0) {
-        say("That is too many words for me.");
+        stumped("That is too many words for me.");
         return true;
     }
     if (count == 0) {
@@ -3027,7 +3076,7 @@ static bool carry_out(char *line)
     story_verb = verb == V_UNKNOWN && (find_story_verb(words[0], NULL, NULL) ||
                                        strcmp(words[0], "put") == 0);
     if ((story_verb || verb != V_UNKNOWN) && it_is_nothing(rest, n)) {
-        say("I don't know what you mean by \"it\".");
+        stumped("I don't know what you mean by \"it\".");
         return true;
     }
     if (story_verb) {
@@ -3038,11 +3087,11 @@ static bool carry_out(char *line)
     switch (verb) {
     case V_GO:
         if (n == 0)
-            say("Go where?");
+            stumped("Go where?");
         else if (n == 1 && (dir = find_direction(rest[0], true)) >= 0)
             go(dir);
         else
-            say("I don't know which way that is.");
+            stumped("I don't know which way that is.");
         break;
     case V_LOOK:
         if (n == 0 || (n == 1 && strcmp(rest[0], "around") == 0))
@@ -3088,9 +3137,9 @@ static bool carry_out(char *line)
 }
 
 /*
- * Carries out one line typed by the player, then shows the room again if
- * the line turned its darkness to light or its light to darkness. Returns
- * false to stop playing.
+ * Carries out one command typed by the player, then shows the room again
+ * if the command turned its darkness to light or its light to darkness.
+ * Returns false to stop playing.
  */
 static bool obey(char *line)
 {
@@ -3104,6 +3153,100 @@ static bool obey(char *line)
         look();
     }
     return true;
+}
+
+/*
+ * Steps through the commands of a line, cutting it up in place. A full
+ * stop or the word "then" comes between one command and the next, as in
+ * "take lamp, then go down. light lamp", unless "then" is what the story
+ * calls some thing. NULL when there are no more commands.
+ */
+static char *next_command(char **cursor)
+{
+    static char then[] = "then";
+    bool by_then = !names_a_thing(then);
+    char *p = *cursor;
+
+    for (;;) {
+        char *start = p, *end = NULL, *word;
+
+        while (*p && !end) {
+            if (*p == '.') {
+                end = p++;
+            } else if (!is_word_char(*p)) {
+                p++;
+            } else {
+                for (word = p; is_word_char(*p); p++)
+                    ;
+                if (by_then && same_word(then, word, (size_t)(p - word)))
+                    end = word;
+            }
+        }
+        if (!end)
+            end = p;
+        /* "take lamp, and then ..." is no more than "take lamp". */
+        while (start < end && !is_word_char(*start))
+            start++;
+        for (;;) {
+            while (start < end && !is_word_char(end[-1]))
+                end--;
+            for (word = end; start < word && is_word_char(word[-1]); word--)
+                ;
+            if (word == end || !same_word("and", word, (size_t)(end - word)))
+                break;
+            end = word;
+        }
+        *cursor = p;
+        if (start < end) {
+            *end = '\0';
+            return start;
+        }
+        if (!*p)
+            return NULL;
+    }
+}
+
+/*
+ * Carries out the commands of a line typed by the player, one after
+ * another. It stops at one the player has to be asked a question about,
+ * to go on with the rest when that is answered, and for good at one that
+ * can't be made out. Returns false to stop playing.
+ */
+static bool obey_all(const char *line)
+{
+    char *todo = copy_string(line), *rest = todo, *text, *more;
+    bool playing = true, later = false;
+
+    while (playing && (text = next_command(&rest)) != NULL) {
+        if (later)
+            putchar('\n');
+        later = true;
+        playing = obey(text);
+        if (waiting) {
+            /* That was an answer, so what waited for it comes next. */
+            more = xrealloc(NULL, strlen(waiting) + strlen(rest) + 2);
+            sprintf(more, "%s.%s", waiting, rest);
+            free(waiting);
+            waiting = NULL;
+            free(todo);
+            rest = todo = more;
+        }
+        if (question.count) {
+            waiting = copy_string(rest);
+            break;
+        }
+        if (baffled) {
+            if (playing && next_command(&rest))
+                say("I stopped there, and left the rest of the line undone.");
+            break;
+        }
+    }
+    if (!later) {
+        *todo = '\0';
+        playing = obey(todo);
+    }
+    free(todo);
+    return playing;
 }
 
 int main(int argc, char **argv)
@@ -3135,7 +3278,7 @@ int main(int argc, char **argv)
             putchar('\n');
             break;
         }
-        playing = obey(line);
+        playing = obey_all(line);
         free(line);
     }
     return 0;
