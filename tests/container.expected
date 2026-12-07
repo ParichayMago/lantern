@@ -76,6 +76,49 @@ Exits: down.
 > a tin of grease: taken.
 a key: taken.
 
+> You put the tin of grease in the desk drawer.
+You put the key in the desk drawer.
+The heavy ledger won't go in the desk drawer.
+
+> Office
+A tidy office.
+
+In the desk drawer are a tin of grease and a key.
+Exits: down.
+
+> a tin of grease: taken.
+a key: taken.
+
+> There is nothing there to take.
+
+> You put the tin of grease in the basket.
+The key drops through the weave and lands on the floor.
+You put the heavy ledger in the basket.
+
+> a tin of grease: taken.
+a heavy ledger: taken.
+
+> There is nothing there to take.
+
+> You can't see that here.
+
+> The drawer slides shut.
+
+> The desk drawer isn't open.
+
+> The desk drawer isn't open.
+
+> The drawer slides open.
+
+> a tin of grease: dropped.
+a heavy ledger: dropped.
+
+> You are carrying nothing.
+
+> a tin of grease: taken.
+a key: taken.
+a heavy ledger: taken.
+
 > You can't put the key on the desk drawer.
 
 > Put the key in what?

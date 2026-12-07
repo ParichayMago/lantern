@@ -28,9 +28,9 @@ skipped without it.
 | `north`, `south`, `east`, `west`, `up`, `down`, `northeast`, `northwest`, `southeast`, `southwest` | Walk that way. `go north` and the short forms `n`, `s`, `e`, `w`, `u`, `d`, `ne`, `nw`, `se`, `sw` work too. |
 | `look` or `l` | Describe the room again. |
 | `examine lamp`, `x lamp`, `look at lamp` | Look closely at something in the room or in your hands. `look in drawer` and `look on shelf` do the same, and show what is in or on it. |
-| `take lamp`, `get lamp`, `pick up lamp` | Pick something up. `take all` picks up everything in the room. `take crank from post` takes something off a thing it has been put on. |
+| `take lamp`, `get lamp`, `pick up lamp` | Pick something up. `take all` picks up everything in the room. `take crank from post` takes something off or out of a thing it has been put on or in, and `take all from drawer` takes everything. |
 | `drop lamp`, `put down lamp` | Put something down. `drop all` puts down everything. |
-| `put tin in drawer` | Put something into a container, if the story has one that takes it. |
+| `put tin in drawer` | Put something into a container, if the story has one that takes it. `put all in drawer` puts in everything you are carrying that will go. |
 | `inventory` or `i` | List what you are carrying. |
 | `turn crank`, `put crank on post` and the like | Whatever else the story lets the player do. Each story adds its own commands; see [Making things happen](#making-things-happen). |
 | `help` | Show the commands. |

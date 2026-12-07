@@ -2158,6 +2158,13 @@ static void inventory(void)
     free(list);
 }
 
+/* True if the words are "all" or "everything". */
+static bool is_all(char **words, int count)
+{
+    return count == 1 && (strcmp(words[0], "all") == 0 ||
+                          strcmp(words[0], "everything") == 0);
+}
+
 /* Takes things from the room, or drops things into it. */
 static void take_or_drop(char **words, int count, bool taking)
 {
@@ -2171,8 +2178,7 @@ static void take_or_drop(char **words, int count, bool taking)
         return;
     }
 
-    if (count == 1 && (strcmp(words[0], "all") == 0 ||
-                       strcmp(words[0], "everything") == 0)) {
+    if (is_all(words, count)) {
         n = objects_in(from);
         if (n == 0 && taking && in_the_dark())
             say("It is too dark to see what there is to take.");
@@ -2209,14 +2215,47 @@ static void take_or_drop(char **words, int count, bool taking)
     action(i);
 }
 
+/* Takes everything off or out of a piece of scenery. */
+static void take_all_from(int holder)
+{
+    char *name;
+    int i, n = 0;
+
+    if (!is_open(&story.objects[holder])) {
+        name = the_name(holder);
+        say("%c%s isn't open.", toupper((unsigned char)name[0]), name + 1);
+        free(name);
+        return;
+    }
+    for (i = 0; i < story.object_count; i++)
+        if (story.objects[i].holder == holder &&
+            in_scope(&story.objects[i], RESTING))
+            matches[n++] = i;
+    if (n == 0)
+        say("There is nothing there to take.");
+    for (i = 0; i < n; i++) {
+        move_object(matches[i], CARRIED);
+        say("%s: taken.", story.objects[matches[i]].name);
+    }
+}
+
 /*
  * Takes something off or out of the scenery it is resting on, as in "take
- * crank from post".
+ * crank from post", or everything, as in "take all from drawer".
  */
 static void take_from(char **words, int count, char **holder, int holder_count)
 {
-    int found = find_objects(words, count, RESTING | FELT), i, on, n = 0;
+    int found, i, on, n = 0;
 
+    if (is_all(words, count)) {
+        i = pick_object(holder, holder_count, SCENERY, take_all_from);
+        if (i == NOTHING)
+            cant_see();
+        else if (i != UNCLEAR)
+            take_all_from(i);
+        return;
+    }
+    found = find_objects(words, count, RESTING | FELT);
     for (i = 0; i < found; i++) {
         on = story.objects[matches[i]].holder;
         if (on >= 0 && describes(holder, holder_count, &story.objects[on]))
@@ -2475,6 +2514,25 @@ static void first_chosen(int i)
         perform(i);
 }
 
+/* Puts everything the player is carrying where they said: "put all in box". */
+static void put_all(int second)
+{
+    int *held, i, n = objects_in(HELD);
+
+    if (n == 0)
+        say("You are carrying nothing.");
+    /* A container that isn't open says so once, not for each thing. */
+    if (n > 1 && !is_open(&story.objects[second]))
+        n = 1;
+    held = xrealloc(NULL, (size_t)n * sizeof *held);
+    memcpy(held, matches, (size_t)n * sizeof *held);
+    for (i = 0; i < n; i++) {
+        command.first = held[i];
+        perform(second);
+    }
+    free(held);
+}
+
 static void not_understood(void)
 {
     say("I don't understand that. Type \"help\" to see what you can do.");
@@ -2487,6 +2545,7 @@ static void not_understood(void)
 static void story_command(char **words, int count)
 {
     const char *verb = NULL, *particle, *also = NULL;
+    Action *action;
     int i, split = 0, n = count - 1;
 
     /*
@@ -2542,12 +2601,16 @@ static void story_command(char **words, int count)
     for (i = split + 1; split && i < count; i++)
         command.second[command.second_count++] = copy_string(words[i]);
 
-    i = pick_object(words + 1, (split ? split : count) - 1, REACH,
-                    first_chosen);
+    if (split && is_all(words + 1, split - 1) && strcmp(verb, "put") == 0)
+        i = pick_object(command.second, command.second_count, REACH,
+                        action = put_all);
+    else
+        i = pick_object(words + 1, (split ? split : count) - 1, REACH,
+                        action = first_chosen);
     if (i == NOTHING)
         cant_see();
     else if (i != UNCLEAR)
-        first_chosen(i);
+        action(i);
 }
 
 static void help(void)
