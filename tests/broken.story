@@ -155,3 +155,16 @@ text: This one is never reached.
 
 action: wind crank
 if: post is oiled
+
+# Mistakes in exits that have an "if".
+
+room: race
+north if: mill
+no north if gate is raised: Shut.
+south if gate is raised: weir
+east if gate: mill
+west if crank is on post: mill
+up if crank is in inventory:
+
+scenery: weed
+down if gate is raised: mill

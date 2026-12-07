@@ -120,6 +120,7 @@ Keys for a room:
 | `desc` | The description printed under the name. Optional. |
 | `desc if ...` | A description to use in place of `desc` once something has happened. See [Descriptions that change](#descriptions-that-change). |
 | `north`, `south`, `east`, `west`, `northeast`, `northwest`, `southeast`, `southwest`, `up`, `down` | An exit: the id of the room that direction leads to. |
+| `north if ...`, `down if ...` and so on | An exit that is only there once something has happened. See [Exits that open and close](#exits-that-open-and-close). |
 | `no north`, `no down` and so on | What the player reads on trying to go that way when there is no exit, in place of "You can't go that way." |
 
 Exits are one way. For the player to walk back, give the other room an
@@ -142,7 +143,9 @@ The grating is rusted shut.
 ```
 
 The direction is not listed among the room's exits. A room can't have both
-an exit and a `no` line for the same direction.
+an exit and a `no` line for the same direction, unless the exit has an
+`if`, as described under
+[Exits that open and close](#exits-that-open-and-close).
 
 Keys for an object:
 
@@ -439,6 +442,83 @@ If there are several, the first one in the file that is so is used, and the
 plain `desc` is used when none of them is. Use this for a room whose
 description mentions something an action changes, such as the gate here or
 the mill wheel in the yard.
+
+#### Exits that open and close
+
+An exit can have an `if` in the same way. The exit is only there while
+what the `if` says is so. Here an iron grating at the top of some rungs
+is shut until the player pushes it open from underneath, in the sluice.
+After that the player can climb up into the yard, and back down again:
+
+```
+room: sluice
+name: Sluice
+desc: A plank walkway crosses the head of the millrace. Iron rungs climb
+  the wall to a grating overhead.
+south: mill
+up if grating is open: yard
+no up: The grating at the top of the rungs is shut.
+
+scenery: grating
+name: the iron grating
+desc: A square of iron bars at the top of the rungs, shut.
+desc if grating is open: The grating stands open at the top of the rungs.
+
+action: push/open/lift grating
+if: grating is open
+text: It is open already.
+
+action: push/open/lift grating
+text: You climb the rungs, set your shoulder to the bars and heave. The
+  grating swings up and over with a clang.
+then: grating is open
+
+room: yard
+name: Mill Yard
+desc: A cobbled yard. An iron grating covers a shaft in one corner.
+desc if grating is open: A cobbled yard. In one corner a shaft drops away
+  beside an iron grating that has been thrown back.
+north: store
+down if grating is open: sluice
+no down: The grating is rusted shut.
+```
+
+```
+> up
+The grating at the top of the rungs is shut.
+
+> push grating
+You climb the rungs, set your shoulder to the bars and heave. The grating
+swings up and over with a clang.
+
+> up
+Mill Yard
+A cobbled yard. In one corner a shaft drops away beside an iron grating that
+has been thrown back.
+
+Exits: north and down.
+```
+
+While the grating is shut, `up` is not listed among the sluice's exits and
+the player reads the `no up` line on trying it. Without a `no` line the
+player reads "You can't go that way."
+
+Both rooms ask about the same `grating is open`, so one push opens the way
+in both directions. An action with `then: grating is not open` would shut
+it again.
+
+The grating can only be pushed from the sluice, because that is the room
+the scenery `grating` is in. In the yard the player can't see it to push
+it. To let them look at it from above as well, give the yard a piece of
+scenery of its own, with another id; its `desc if` can ask about
+`grating is open` too.
+
+A direction can have several `if` exits, and a plain exit as well. The
+first `if` exit in the file that is so is the one the player takes, and
+the plain exit when none of them is.
+
+When an action lists both `push` and `open` among its verbs, as this one
+does, the player can also type `push grating open` or `push open grating`.
 
 #### Things that appear and disappear
 

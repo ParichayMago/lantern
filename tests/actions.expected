@@ -1,7 +1,12 @@
 Mill Yard
 The mill wheel hangs still in its pit.
 
-Exits: north and up.
+Exits: north, east and up.
+
+> Mill Yard
+The mill wheel hangs still in its pit.
+
+Exits: north, east and up.
 
 > The wheel hangs still.
 
@@ -17,14 +22,14 @@ Its paddles are dry.
 The mill wheel hangs still in its pit.
 
 A silver coin lies where it fell.
-Exits: north and up.
+Exits: north, east and up.
 
 > The lever comes back up. The wall swallows the coin again.
 
 > Mill Yard
 The mill wheel hangs still in its pit.
 
-Exits: north and up.
+Exits: north, east and up.
 
 > The lever drops, and something falls out of the wall.
 
@@ -68,7 +73,7 @@ Clink.
 > Mill Yard
 The mill wheel hangs still in its pit.
 
-Exits: north and up.
+Exits: north, east and up.
 
 > Sluice
 A sluice gate holds back the pond.
@@ -191,7 +196,7 @@ Exits: south.
 > Mill Yard
 The mill wheel rumbles round in its pit.
 
-Exits: north and up.
+Exits: north, east and up.
 
 > The wheel turns steadily.
 
@@ -226,5 +231,83 @@ Exits: north and up.
   anything else the story lets you do, such as turn THING or put THING on
   THING
   quit (or q) to stop playing
+
+> Mill Yard
+The mill wheel rumbles round in its pit.
+
+You can see an iron crank here.
+Exits: north, east and up.
+
+> The grating is rusted shut.
+
+> Sluice
+The pond pours away under the raised sluice gate.
+
+You can see an iron bar here.
+Exits: south.
+
+> The grating at the top of the rungs is shut.
+
+> The grating is shut.
+
+> You can't shut the grating.
+
+> You can't see that here.
+
+> The grating swings up and over with a clang.
+
+> Sluice
+The pond pours away under the raised sluice gate.
+
+You can see an iron bar here.
+Exits: south and up.
+
+> The grating stands open.
+
+> It is open already.
+
+> It is open already.
+
+> Mill Yard
+The mill wheel rumbles round in its pit.
+
+You can see an iron crank here.
+Exits: north, east, up and down.
+
+> Sluice
+The pond pours away under the raised sluice gate.
+
+You can see an iron bar here.
+Exits: south and up.
+
+> You drag the grating shut over your head.
+
+> The grating at the top of the rungs is shut.
+
+> The grating swings up and over with a clang.
+
+> Mill Yard
+The mill wheel rumbles round in its pit.
+
+You can see an iron crank here.
+Exits: north, east, up and down.
+
+> Sluice
+The pond pours away under the raised sluice gate.
+
+You can see an iron bar here.
+Exits: south and up.
+
+> You drag the grating shut over your head.
+
+> Mill Yard
+The mill wheel rumbles round in its pit.
+
+You can see an iron crank here.
+Exits: north, east and up.
+
+> Loft
+
+Exits: down.
 
 > 

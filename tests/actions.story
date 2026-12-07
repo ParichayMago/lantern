@@ -8,6 +8,13 @@ desc: The mill wheel hangs still in its pit.
 desc if wheel is turning: The mill wheel rumbles round in its pit.
 up: loft
 north: sluice
+# The first "if" exit that is so is the one used, and the plain one if none
+# of them is.
+east if grating is open: sluice
+east if wheel is turning: loft
+east: yard
+down if grating is open: sluice
+no down: The grating is rusted shut.
 
 scenery: wheel
 name: the mill wheel
@@ -85,6 +92,27 @@ name: Sluice
 desc: A sluice gate holds back the pond.
 desc if gate is raised: The pond pours away under the raised sluice gate.
 south: yard
+UP IF grating is open: yard
+no up: The grating at the top of the rungs is shut.
+
+# An exit that an action opens, and another closes again.
+scenery: grating
+name: the grating
+desc: The grating is shut.
+desc if grating is open: The grating stands open.
+
+action: push/open grating
+if: grating is open
+text: It is open already.
+
+action: push/open grating
+text: The grating swings up and over with a clang.
+then: grating is open
+
+action: pull/shut grating
+if: grating is open
+text: You drag the grating shut over your head.
+then: grating is not open
 
 scenery: gate
 name: the sluice gate

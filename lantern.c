@@ -37,13 +37,6 @@ static const struct {
     {"down", "d"},
 };
 
-typedef struct {
-    char *target;  /* id of the room the exit leads to, NULL if no exit */
-    char *refusal; /* what to say when there is no exit, NULL for the usual */
-    int line;
-    int to; /* index of that room, -1 if no exit */
-} Exit;
-
 /*
  * Something a story says is so, as in "gate is raised" or "crank is on
  * post". An action's "if:" lines test statements and its "then:" lines make
@@ -61,11 +54,24 @@ typedef struct {
     const char *prep; /* "on" or "in", as the story wrote it */
 } Statement;
 
-/* A "desc if ...:" line: the description to use while a statement holds. */
+/*
+ * A "desc if ...:" or "north if ...:" line: the description to use, or the
+ * room an exit leads to, while a statement holds.
+ */
 typedef struct {
     Statement when;
-    char *text;
+    char *text; /* the description, or the id of the room */
+    int to;     /* for an exit, the index of that room */
 } Variant;
+
+typedef struct {
+    char *target;  /* id of the room the exit leads to, NULL if no exit */
+    char *refusal; /* what to say when there is no exit, NULL for the usual */
+    int line;
+    int to; /* index of that room, -1 if no exit */
+    Variant *variants; /* exits that are only there while something is so */
+    int variant_count;
+} Exit;
 
 typedef struct {
     char *id, *name, *desc;
@@ -418,11 +424,11 @@ static void continue_text(Parser *p, char *more)
     /*
      * An indented "north: hall" would silently become part of a description.
      * "Then if that fails: run" is only prose, though: no key but "desc"
-     * takes an "if".
+     * and the exits takes an "if".
      */
     if (!bar && split_entry(probe, &key, &when, &value) &&
         (kind = classify_key(key, &dir)) != K_UNKNOWN &&
-        (!when || kind == K_DESC)) {
+        (!when || kind == K_DESC || kind == K_EXIT)) {
         story_error(p, p->line,
                     "this line starts with \"%s:\" but is indented, which "
                     "would make it part of the text above; remove the "
@@ -651,9 +657,12 @@ static void add_statement(Parser *p, Statement **list, int *count,
     statement->line = p->line;
 }
 
-/* Starts a "desc if ...:" description for a room or a thing. */
-static void add_variant(Parser *p, Variant **list, int *count,
-                        const char *when, const char *value)
+/*
+ * Adds a "desc if ...:" description to a room's or a thing's list, or a
+ * "north if ...:" exit to a direction's.
+ */
+static Variant *add_variant(Parser *p, Variant **list, int *count,
+                            const char *when, const char *value)
 {
     Variant *variant;
 
@@ -663,8 +672,7 @@ static void add_variant(Parser *p, Variant **list, int *count,
     variant->when.text = copy_string(when);
     variant->when.line = p->line;
     variant->text = copy_string(value);
-    p->text = &variant->text;
-    p->text_key = K_DESC;
+    return variant;
 }
 
 /* Reports an exit or "no" line that is not among a room's own lines. */
@@ -696,6 +704,7 @@ static void parse_entry(Parser *p, const char *key, const char *when,
     int dir;
     Key kind = classify_key(key, &dir);
     const char *name;
+    Variant *variant = NULL;
     bool is_text = kind == K_TITLE || kind == K_INTRO || kind == K_NAME ||
                    kind == K_DESC || kind == K_WORDS ||
                    kind == K_UNTOUCHED || kind == K_TEXT || kind == K_NO_EXIT;
@@ -709,19 +718,21 @@ static void parse_entry(Parser *p, const char *key, const char *when,
         story_error(p, p->line, "unknown key \"%s\"", key);
         return;
     }
-    if (when && kind != K_DESC) {
+    if (when && kind != K_DESC && kind != K_EXIT) {
         story_error(p, p->line, "\"%s\" cannot be followed by \"if\"; only "
-                    "\"desc\" can, as in \"desc if gate is raised:\"", key);
+                    "\"desc\" and the exits can, as in \"desc if gate is "
+                    "raised:\" or \"north if gate is raised:\"", key);
         return;
     }
     if (when && !*when) {
-        story_error(p, p->line, "\"desc if\" needs something to test, as in "
-                    "\"desc if gate is raised:\"");
+        story_error(p, p->line, "\"%s if\" needs something to test, as in "
+                    "\"%s if gate is raised:\"", key, key);
         return;
     }
     /* Text may start on the next line, indented; everything else may not. */
     if (!*value && !is_text) {
-        story_error(p, p->line, "\"%s:\" needs a value", key);
+        story_error(p, p->line, "\"%s%s%s:\" needs a value", key,
+                    when ? " if " : "", when ? when : "");
         return;
     }
 
@@ -752,17 +763,21 @@ static void parse_entry(Parser *p, const char *key, const char *when,
             story_error(p, p->line, "\"%s:\" must come after a \"room:\", "
                         "\"object:\" or \"scenery:\" line", key);
         else if (when && room)
-            add_variant(p, &room->variants, &room->variant_count, when,
-                        value);
+            variant = add_variant(p, &room->variants, &room->variant_count,
+                                  when, value);
         else if (when)
-            add_variant(p, &object->variants, &object->variant_count, when,
-                        value);
+            variant = add_variant(p, &object->variants,
+                                  &object->variant_count, when, value);
         else if (room)
             start_text(p, kind == K_NAME ? &room->name : &room->desc, kind,
                        value);
         else
             start_text(p, kind == K_NAME ? &object->name : &object->desc,
                        kind, value);
+        if (variant) {
+            p->text = &variant->text;
+            p->text_key = kind;
+        }
         break;
     case K_WORDS:
         if (object)
@@ -823,6 +838,9 @@ static void parse_entry(Parser *p, const char *key, const char *when,
     case K_EXIT:
         if (!room) {
             misplaced_exit(p, key, object);
+        } else if (when) {
+            add_variant(p, &room->exits[dir].variants,
+                        &room->exits[dir].variant_count, when, value);
         } else if (room->exits[dir].target) {
             story_error(p, p->line, "this room already has an exit %s", key);
         } else if (room->exits[dir].refusal) {
@@ -970,12 +988,14 @@ static bool resolve_statement(Parser *p, Statement *s, const char *key,
     return ok;
 }
 
-static void resolve_variants(Parser *p, Variant *variants, int count)
+/* Makes sense of the statements of "desc if" lines, or of one exit's. */
+static void resolve_variants(Parser *p, Variant *variants, int count,
+                             const char *key)
 {
     int i;
 
     for (i = 0; i < count; i++)
-        if (!resolve_statement(p, &variants[i].when, "desc if", false))
+        if (!resolve_statement(p, &variants[i].when, key, false))
             variants[i].when.line = 0;
 }
 
@@ -1080,11 +1100,15 @@ static void check_test(Parser *p, const Statement *s)
 
 static void check_tests(Parser *p)
 {
-    int i, j;
+    int i, j, d;
 
-    for (i = 0; i < story.room_count; i++)
+    for (i = 0; i < story.room_count; i++) {
         for (j = 0; j < story.rooms[i].variant_count; j++)
             check_test(p, &story.rooms[i].variants[j].when);
+        for (d = 0; d < DIR_COUNT; d++)
+            for (j = 0; j < story.rooms[i].exits[d].variant_count; j++)
+                check_test(p, &story.rooms[i].exits[d].variants[j].when);
+    }
     for (i = 0; i < story.object_count; i++)
         for (j = 0; j < story.objects[i].variant_count; j++)
             check_test(p, &story.objects[i].variants[j].when);
@@ -1096,7 +1120,8 @@ static void check_tests(Parser *p)
 /* Turns the ids used by exits, objects, actions and "start:" into indices. */
 static void resolve_story(Parser *p)
 {
-    int i, d;
+    int i, j, d;
+    char key[16]; /* long enough for "northwest if" */
 
     if (story.room_count == 0) {
         story_error(p, 0, "the story has no rooms");
@@ -1120,8 +1145,19 @@ static void resolve_story(Parser *p)
             if (way->refusal && !*way->refusal)
                 story_error(p, way->line, "\"no %s:\" needs some text to "
                             "print", directions[d].name);
+            sprintf(key, "%s if", directions[d].name);
+            resolve_variants(p, way->variants, way->variant_count, key);
+            for (j = 0; j < way->variant_count; j++) {
+                Variant *variant = &way->variants[j];
+
+                variant->to = find_room(variant->text);
+                if (variant->to < 0)
+                    story_error(p, variant->when.line,
+                                "exit %s leads to \"%s\", which is not a "
+                                "room", directions[d].name, variant->text);
+            }
         }
-        resolve_variants(p, room->variants, room->variant_count);
+        resolve_variants(p, room->variants, room->variant_count, "desc if");
     }
     for (i = 0; i < story.object_count; i++) {
         Object *object = &story.objects[i];
@@ -1155,7 +1191,8 @@ static void resolve_story(Parser *p)
         } else {
             object->room = CARRIED;
         }
-        resolve_variants(p, object->variants, object->variant_count);
+        resolve_variants(p, object->variants, object->variant_count,
+                         "desc if");
     }
     for (i = 0; i < story.action_count; i++)
         resolve_action(p, &story.actions[i]);
@@ -1605,6 +1642,20 @@ static bool say_contents(int holder)
     return true;
 }
 
+/*
+ * The room an exit leads to now, or -1 if there is no way through: the
+ * first "if" exit whose statement holds, or else the plain one.
+ */
+static int exit_to(const Exit *way)
+{
+    int i;
+
+    for (i = 0; i < way->variant_count; i++)
+        if (holds(&way->variants[i].when))
+            return way->variants[i].to;
+    return way->to;
+}
+
 static void look(void)
 {
     const Room *room = &story.rooms[here];
@@ -1640,7 +1691,7 @@ static void look(void)
 
     count = 0;
     for (d = 0; d < DIR_COUNT; d++)
-        if (room->exits[d].to >= 0)
+        if (exit_to(&room->exits[d]) >= 0)
             exits[count++] = directions[d].name;
     if (count) {
         list = join_list(exits, count, "and");
@@ -1654,12 +1705,13 @@ static void look(void)
 static void go(int dir)
 {
     const Exit *way = &story.rooms[here].exits[dir];
+    int to = exit_to(way);
 
-    if (way->to < 0) {
+    if (to < 0) {
         say("%s", way->refusal ? way->refusal : "You can't go that way.");
         return;
     }
-    here = way->to;
+    here = to;
     look();
 }
 
@@ -1795,6 +1847,7 @@ static void take_from(char **words, int count, char **holder, int holder_count)
  */
 static struct {
     char *verb;
+    char *also;   /* a second verb, as in "push grating open", or NULL */
     char *prep;   /* NULL if the command names only one thing */
     int prep_row; /* that word's row in prepositions */
     char *second[MAX_WORDS]; /* the words for the second thing */
@@ -1812,30 +1865,34 @@ static bool has_verb(const StoryAction *action, const char *verb)
     return false;
 }
 
-static bool is_story_verb(const char *word)
+/* True if some action has the verb, and also the second verb if not NULL. */
+static bool is_story_verb(const char *word, const char *also)
 {
     int i;
 
     for (i = 0; i < story.action_count; i++)
-        if (has_verb(&story.actions[i], word))
+        if (has_verb(&story.actions[i], word) &&
+            (!also || has_verb(&story.actions[i], also)))
             return true;
     return false;
 }
 
 /*
  * Carries out the first action in the story that is for this command and
- * whose "if:" lines all hold. `second` is -1 if the player named one thing.
- * Returns false if there is no such action.
+ * whose "if:" lines all hold. `also` is NULL if the player used one verb,
+ * and `second` is -1 if the player named one thing. Returns false if there
+ * is no such action.
  */
-static bool run_action(const char *verb, int first, int prep_row, int second)
+static bool run_action(const char *verb, const char *also, int first,
+                       int prep_row, int second)
 {
     int i, j;
 
     for (i = 0; i < story.action_count; i++) {
         const StoryAction *action = &story.actions[i];
 
-        if (!has_verb(action, verb) || action->things[0] != first ||
-            action->things[1] != second)
+        if (!has_verb(action, verb) || (also && !has_verb(action, also)) ||
+            action->things[0] != first || action->things[1] != second)
             continue;
         if (second >= 0 && !(action->preps & 1u << prep_row))
             continue;
@@ -1887,7 +1944,8 @@ static void perform(int second)
     char *first, *other;
     const char *verb = command.verb, *prep;
 
-    if (run_action(verb, command.first, command.prep_row, second))
+    if (run_action(verb, command.also, command.first, command.prep_row,
+                   second))
         return;
     first = the_name(command.first);
     if (second >= 0) {
@@ -1936,11 +1994,26 @@ static void not_understood(void)
  */
 static void story_command(char **words, int count)
 {
+    const char *also = NULL;
     int i, split = 0;
 
     if (count == 1) {
         say("%c%s what?", toupper((unsigned char)words[0][0]), words[0] + 1);
         return;
+    }
+    /*
+     * "push grating open" and "push open grating" use two of an action's
+     * verbs at once, unless the second is part of a name: "the open door".
+     */
+    if (count > 2 && find_objects(words + 1, count - 1, REACH) == 0) {
+        if (is_story_verb(words[0], words[count - 1])) {
+            also = words[--count];
+        } else if (is_story_verb(words[0], words[1])) {
+            also = words[1];
+            count--;
+            memmove(words + 1, words + 2,
+                    (size_t)(count - 1) * sizeof *words);
+        }
     }
     /* A joining word may also be part of a name: "the letter from home". */
     for (i = 1; i < count && !split; i++)
@@ -1954,6 +2027,8 @@ static void story_command(char **words, int count)
 
     free(command.verb);
     command.verb = copy_string(words[0]);
+    free(command.also);
+    command.also = also ? copy_string(also) : NULL;
     free(command.prep);
     command.prep = split ? copy_string(words[split]) : NULL;
     command.prep_row = split ? find_preposition(words[split]) : -1;
@@ -2101,7 +2176,7 @@ static bool obey(char *line)
         verb = remove_particle(rest, &n, "up") ? V_TAKE : V_UNKNOWN;
     else if (verb == V_PUT)
         verb = remove_particle(rest, &n, "down") ? V_DROP : V_UNKNOWN;
-    if (verb == V_UNKNOWN && is_story_verb(words[0])) {
+    if (verb == V_UNKNOWN && is_story_verb(words[0], NULL)) {
         story_command(words, count);
         return true;
     }

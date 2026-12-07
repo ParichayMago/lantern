@@ -1,3 +1,4 @@
+east
 x wheel
 x lever
 pull
@@ -84,3 +85,25 @@ put down
 drop crank
 turn crank
 help
+look
+down
+north
+up
+x grating
+shut grating
+push grating shut
+push grating open
+look
+x grating
+push open grating
+open the grating
+up
+down
+pull grating
+up
+open grating
+u
+east
+pull grating
+south
+east
