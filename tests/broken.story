@@ -205,3 +205,26 @@ in: inventory and mill
 
 scenery: flue
 in: ,
+
+# Mistakes in containers and in "is:" lines.
+
+action: fill bin
+is: small
+holds: small
+
+object: purse
+holds: small
+is: small
+is: flat
+in: rug
+
+scenery: bin
+holds: tiny
+holds if bin: small
+holds if bin is open: small
+is: in, nowhere
+in: beam
+
+object: pin
+untouched: A pin glints.
+in: bin

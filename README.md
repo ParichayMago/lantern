@@ -30,6 +30,7 @@ skipped without it.
 | `examine lamp`, `x lamp`, `look at lamp` | Look closely at something in the room or in your hands. `look in drawer` and `look on shelf` do the same, and show what is in or on it. |
 | `take lamp`, `get lamp`, `pick up lamp` | Pick something up. `take all` picks up everything in the room. `take crank from post` takes something off a thing it has been put on. |
 | `drop lamp`, `put down lamp` | Put something down. `drop all` puts down everything. |
+| `put tin in drawer` | Put something into a container, if the story has one that takes it. |
 | `inventory` or `i` | List what you are carrying. |
 | `turn crank`, `put crank on post` and the like | Whatever else the story lets the player do. Each story adds its own commands; see [Making things happen](#making-things-happen). |
 | `help` | Show the commands. |
@@ -120,6 +121,7 @@ Keys for a room:
 | `desc` | The description printed under the name. Optional. |
 | `desc if ...` | A description to use in place of `desc` once something has happened. See [Descriptions that change](#descriptions-that-change). |
 | `dark` | Makes the room dark, and is what the player reads there without a light. See [Dark rooms](#dark-rooms). |
+| `is` | Words that are so of the room from the start, as in `is: lit`. See [Containers](#containers). |
 | `north`, `south`, `east`, `west`, `northeast`, `northwest`, `southeast`, `southwest`, `up`, `down` | An exit: the id of the room that direction leads to. |
 | `north if ...`, `down if ...` and so on | An exit that is only there once something has happened. See [Exits that open and close](#exits-that-open-and-close). |
 | `no north`, `no down` and so on | What the player reads on trying to go that way when there is no exit, in place of "You can't go that way." |
@@ -157,7 +159,8 @@ Keys for an object:
 | `desc if ...` | A description to use in place of `desc` once something has happened. See [Descriptions that change](#descriptions-that-change). |
 | `words` | Extra words the player can call it by, separated by spaces. Optional. |
 | `untouched` | A sentence printed for the object in its room until the player first picks it up. Optional. |
-| `in` | Where the object starts, if not in the room it is written under: the id of a room, `inventory` if the player starts out carrying it, or `nowhere` if it is not in the game until an action brings it in. Optional. |
+| `in` | Where the object starts, if not in the room it is written under: the id of a room, the id of a piece of scenery it starts inside, `inventory` if the player starts out carrying it, or `nowhere` if it is not in the game until an action brings it in. Optional. |
+| `is` | Words that are so of the object from the start, as in `is: small`. See [Containers](#containers). |
 
 ### Objects that start somewhere particular
 
@@ -233,8 +236,10 @@ name: the black iron stove
 desc: The stove ticks quietly as it cools. A kettle sits on top.
 ```
 
-Scenery takes the same `name`, `desc`, `desc if`, `words` and `in` keys as
-an object, except that `in` can't be `inventory`.
+Scenery takes the same `name`, `desc`, `desc if`, `words`, `in` and `is`
+keys as an object, except that `in` can't be `inventory` or another piece
+of scenery. A `holds` line makes it a container, as described under
+[Containers](#containers).
 
 Unlike an object, a piece of scenery can be in several rooms at once. List
 them all on its `in` line, with commas or spaces between them:
@@ -395,8 +400,9 @@ what it means; it only remembers that an action has said it of the gate, so
 that `if` lines can ask. The one word it does know is `lit`, which makes a
 thing give light, as described under [Dark rooms](#dark-rooms). You can say such a word of a room, an object or a
 piece of scenery, and say as many different words of it as you like.
-Nothing is so when the game starts. You can write `are` for `is` where it
-reads better, as in `beans are watered`.
+Nothing is so when the game starts, unless an `is` line says it, as in
+`is: small`. You can write `are` for `is` where it reads better, as in
+`beans are watered`.
 
 Each `if` or `then` line says one thing. For more, add more lines.
 
@@ -439,6 +445,10 @@ slot is a silver coin."
 Only scenery can have things put on it or in it, and only objects can be
 put there. A thing on scenery is also in the scenery's room, so with the
 crank on the post, `if: crank is in sluice` is so.
+
+An action like this puts one particular thing in one particular place. For
+a drawer or a box that takes whatever the player chooses to put in it, see
+[Containers](#containers).
 
 #### Descriptions that change
 
@@ -584,6 +594,102 @@ key in its lock, can be seen and taken from every room the scenery is in.
 An action that moves the scenery, as in `then: door is in yard`, leaves it
 in that one room only.
 
+#### Containers
+
+A piece of scenery with a `holds` line is a container. The player can put
+things in it and take them out again, without an action for each one. With
+an `if`, the container is only open while what the `if` says is so:
+
+```
+scenery: drawer
+name: the desk drawer
+desc: The drawer is shut.
+desc if drawer is open: The drawer is open.
+holds if drawer is open: small
+
+object: tin
+name: a tin of grease
+is: small
+in: drawer
+
+object: key
+name: a brass key
+is: small
+
+object: ledger
+name: a heavy ledger
+
+action: open drawer
+if: drawer is open
+text: It is open already.
+
+action: open drawer
+text: The drawer slides open.
+then: drawer is open
+
+action: close/shut drawer
+if: drawer is open
+text: The drawer slides shut.
+then: drawer is not open
+```
+
+```
+> take tin
+You can't see that here.
+
+> put key in drawer
+The desk drawer isn't open.
+
+> open drawer
+The drawer slides open.
+
+> look in drawer
+The drawer is open.
+In the desk drawer is a tin of grease.
+
+> put key in drawer
+You put the brass key in the desk drawer.
+
+> put ledger in drawer
+The heavy ledger won't go in the desk drawer.
+
+> close drawer
+The drawer slides shut.
+
+> take key
+You can't see that here.
+```
+
+What goes after `holds` is the kind of thing the container takes: here,
+any object that `is small`. `small` is a word you make up, like `raised`.
+An object's `is` line says such words of it from the start, and it can
+list several: `is: small, flat`. A `holds` line can list several kinds
+too, and takes an object that is any of them. `holds: anything` takes
+every object.
+
+While the drawer is not open, nothing in it is listed in the room, and the
+player can't examine, take or use what is inside or put anything in. A
+container whose `holds` line has no `if` is never shut:
+
+```
+scenery: basket
+name: the wicker basket
+holds: anything
+```
+
+`in: drawer` starts an object inside a piece of scenery, whether or not it
+is a container.
+
+An `is` line works for anything an action could make so. `is: open` on the
+drawer would start it open, and `is: lit` on a lantern starts it lit. A
+room can have an `is` line as well.
+
+If the story has an action of its own for the command, such as
+`action: put key in drawer`, that action happens instead whenever its `if`
+lines are so.
+
+Something lit gives no light while it is shut in a container.
+
 #### Dark rooms
 
 A room with a `dark` line is dark. Without a light the player can't see
@@ -693,4 +799,5 @@ exist, lantern lists them with their line numbers and doesn't start the
 game. Among the mistakes it catches in actions are an id that nothing has,
 an `if` that asks about something no action's `then` ever makes so, an
 action that can never happen because an earlier one for the same command
-has no `if` lines, and a dark room in a story where nothing is ever `lit`.
+has no `if` lines, a dark room in a story where nothing is ever `lit`,
+and a container for a kind of thing that nothing ever is.

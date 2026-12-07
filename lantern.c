@@ -57,11 +57,13 @@ typedef struct {
 
 /*
  * A "desc if ...:" or "north if ...:" line: the description to use, or the
- * room an exit leads to, while a statement holds.
+ * room an exit leads to, while a statement holds. A "holds:" line is kept
+ * the same way: the kinds of thing a container takes, while its statement
+ * holds or, if when.text is NULL, always.
  */
 typedef struct {
     Statement when;
-    char *text; /* the description, or the id of the room */
+    char *text; /* the description, the id of the room, or the kinds */
     int to;     /* for an exit, the index of that room */
 } Variant;
 
@@ -79,6 +81,8 @@ typedef struct {
     int line;
     char *dark; /* what to print when the room is dark; NULL if it never is */
     int dark_line;
+    char *is; /* "is:" value: words that are so of it from the start */
+    int is_line;
     Variant *variants;
     int variant_count;
     Exit exits[DIR_COUNT];
@@ -97,6 +101,11 @@ typedef struct {
     int room; /* index of the room it is in now, CARRIED or NOWHERE */
     int *also;        /* the other rooms scenery is in, if it is in several */
     int also_count;
+    char *is; /* "is:" value: words that are so of it from the start */
+    int is_line;
+    Variant *takes; /* "holds:" lines, which make scenery a container */
+    int take_count;
+    int start; /* index of the scenery it starts in, else -1 */
     int holder;       /* index of the scenery it is on or in, else -1 */
     const char *prep; /* "on" or "in" that scenery */
     Variant *variants;
@@ -316,7 +325,7 @@ static int find_object_id(const char *id)
 typedef enum {
     K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_SCENERY, K_NAME,
     K_DESC, K_WORDS, K_UNTOUCHED, K_IN, K_ACTION, K_IF, K_THEN, K_TEXT,
-    K_DARK, K_EXIT, K_NO_EXIT
+    K_DARK, K_IS, K_HOLDS, K_EXIT, K_NO_EXIT
 } Key;
 
 typedef struct {
@@ -349,7 +358,7 @@ static void story_error(Parser *p, int line, const char *format, ...)
 static const char *const key_names[] = {
     "", "title", "intro", "start", "room", "object", "scenery", "name",
     "desc", "words", "untouched", "in", "action", "if", "then", "text",
-    "dark"
+    "dark", "is", "holds"
 };
 
 static Key classify_key(const char *key, int *dir)
@@ -430,12 +439,12 @@ static void continue_text(Parser *p, char *more)
 
     /*
      * An indented "north: hall" would silently become part of a description.
-     * "Then if that fails: run" is only prose, though: no key but "desc"
-     * and the exits takes an "if".
+     * "Then if that fails: run" is only prose, though: no key but "desc",
+     * "holds" and the exits takes an "if".
      */
     if (!bar && split_entry(probe, &key, &when, &value) &&
         (kind = classify_key(key, &dir)) != K_UNKNOWN &&
-        (!when || kind == K_DESC || kind == K_EXIT)) {
+        (!when || kind == K_DESC || kind == K_EXIT || kind == K_HOLDS)) {
         story_error(p, p->line,
                     "this line starts with \"%s:\" but is indented, which "
                     "would make it part of the text above; remove the "
@@ -517,7 +526,7 @@ static void add_object(Parser *p, const char *id, bool scenery)
     object->line = p->line;
     object->scenery = scenery;
     object->home = story.room_count - 1;
-    object->holder = -1;
+    object->holder = object->start = -1;
     p->block = IN_OBJECT;
 }
 
@@ -562,7 +571,7 @@ static Variant *add_variant(Parser *p, Variant **list, int *count,
     *list = xrealloc(*list, ((size_t)*count + 1) * sizeof **list);
     variant = &(*list)[(*count)++];
     memset(variant, 0, sizeof *variant);
-    variant->when.text = copy_string(when);
+    variant->when.text = when ? copy_string(when) : NULL;
     variant->when.line = p->line;
     variant->text = copy_string(value);
     return variant;
@@ -612,10 +621,10 @@ static void parse_entry(Parser *p, const char *key, const char *when,
         story_error(p, p->line, "unknown key \"%s\"", key);
         return;
     }
-    if (when && kind != K_DESC && kind != K_EXIT) {
+    if (when && kind != K_DESC && kind != K_EXIT && kind != K_HOLDS) {
         story_error(p, p->line, "\"%s\" cannot be followed by \"if\"; only "
-                    "\"desc\" and the exits can, as in \"desc if gate is "
-                    "raised:\" or \"north if gate is raised:\"", key);
+                    "\"desc\", \"holds\" and the exits can, as in \"desc if "
+                    "gate is raised:\" or \"north if gate is raised:\"", key);
         return;
     }
     if (when && !*when) {
@@ -728,6 +737,34 @@ static void parse_entry(Parser *p, const char *key, const char *when,
             story_error(p, p->line, "\"text:\" is what the player reads when "
                         "an action happens, so it must come after an "
                         "\"action:\" line");
+        break;
+    case K_IS:
+        if (!room && !object) {
+            story_error(p, p->line, "\"is:\" says what is so of a room or a "
+                        "thing from the start, so it must come after a "
+                        "\"room:\", \"object:\" or \"scenery:\" line");
+        } else if (room ? room->is != NULL : object->is != NULL) {
+            story_error(p, p->line, "\"is:\" is given twice; put all the "
+                        "words on one line");
+        } else if (room) {
+            room->is = copy_string(value);
+            room->is_line = p->line;
+        } else {
+            object->is = copy_string(value);
+            object->is_line = p->line;
+        }
+        break;
+    case K_HOLDS:
+        if (!object)
+            story_error(p, p->line, "\"holds:\" lets the player put things "
+                        "in a piece of scenery, so it must come after a "
+                        "\"scenery:\" line");
+        else if (!object->scenery)
+            story_error(p, p->line, "\"holds:\" is for scenery; object "
+                        "\"%s\" can be carried off, so nothing can be put in "
+                        "it", object->id);
+        else
+            add_variant(p, &object->takes, &object->take_count, when, value);
         break;
     case K_DARK:
         if (room) {
@@ -901,8 +938,81 @@ static void resolve_variants(Parser *p, Variant *variants, int count,
     int i;
 
     for (i = 0; i < count; i++)
-        if (!resolve_statement(p, &variants[i].when, key, false))
+        if (variants[i].when.text &&
+            !resolve_statement(p, &variants[i].when, key, false))
             variants[i].when.line = 0;
+}
+
+/* The separators between the words of an "is:" or a "holds:" line. */
+#define BETWEEN_WORDS ", \t"
+
+/* True if the word is one of those in such a list. */
+static bool lists_word(const char *list, const char *word)
+{
+    size_t len = strlen(word), n;
+
+    for (list += strspn(list, BETWEEN_WORDS); *list;
+         list += n + strspn(list + n, BETWEEN_WORDS)) {
+        n = strcspn(list, BETWEEN_WORDS);
+        if (n == len && strncmp(list, word, len) == 0)
+            return true;
+    }
+    return false;
+}
+
+/* Makes the words of an "is:" line so of the room or thing with the id. */
+static void apply_is(Parser *p, const char *id, const char *words, int line)
+{
+    char *text, *word;
+    Fact *fact;
+    int i;
+
+    if (!words)
+        return;
+    text = copy_string(words);
+    for (word = strtok(text, BETWEEN_WORDS); word;
+         word = strtok(NULL, BETWEEN_WORDS)) {
+        if (strcmp(word, "in") == 0 || strcmp(word, "on") == 0 ||
+            strcmp(word, "not") == 0 || strcmp(word, "inventory") == 0 ||
+            strcmp(word, "nowhere") == 0) {
+            story_error(p, line, "\"is:\" lists words of your own, such as "
+                        "\"is: small\"; \"%s\" says where a thing is, which "
+                        "is what \"in:\" is for", word);
+            continue;
+        }
+        i = find_fact(id, word);
+        fact = &story.facts[i];
+        fact->on = fact->made = true;
+    }
+    free(text);
+}
+
+/*
+ * Reports a kind on a "holds:" line that nothing in the story ever is.
+ * This comes after the actions, whose "then:" lines can make a thing so.
+ */
+static void check_kinds(Parser *p, const Object *object)
+{
+    char *text, *kind;
+    int i, j;
+
+    for (i = 0; i < object->take_count; i++) {
+        text = copy_string(object->takes[i].text);
+        for (kind = strtok(text, BETWEEN_WORDS); kind;
+             kind = strtok(NULL, BETWEEN_WORDS)) {
+            for (j = 0; j < story.fact_count; j++)
+                if (story.facts[j].made && story.facts[j].thing >= 0 &&
+                    strcmp(story.facts[j].word, kind) == 0)
+                    break;
+            if (j == story.fact_count && strcmp(kind, "anything") != 0)
+                story_error(p, object->takes[i].when.line, "scenery \"%s\" "
+                            "holds things that are \"%s\", but nothing in "
+                            "the story ever is: no object has \"is: %s\"; "
+                            "write \"holds: anything\" to let it take any "
+                            "object", object->id, kind, kind);
+        }
+        free(text);
+    }
 }
 
 /* True if the first list of words has every word of the second. */
@@ -1172,9 +1282,12 @@ static void check_test(Parser *p, const Statement *s)
     char *text, *is;
     int i, j;
 
-    if (s->line == 0 || (s->fact < 0 && s->holder < 0))
+    if (!s->text || s->line == 0 || (s->fact < 0 && s->holder < 0))
         return;
     if (s->fact >= 0 && story.facts[s->fact].made)
+        return;
+    if (s->fact < 0 && (story.objects[s->thing].start == s->holder ||
+                        story.objects[s->holder].take_count > 0))
         return;
     for (i = 0; s->fact < 0 && i < story.action_count; i++)
         for (j = 0; j < story.actions[i].change_count; j++) {
@@ -1211,12 +1324,45 @@ static void check_tests(Parser *p)
             for (j = 0; j < story.rooms[i].exits[d].variant_count; j++)
                 check_test(p, &story.rooms[i].exits[d].variants[j].when);
     }
-    for (i = 0; i < story.object_count; i++)
+    for (i = 0; i < story.object_count; i++) {
         for (j = 0; j < story.objects[i].variant_count; j++)
             check_test(p, &story.objects[i].variants[j].when);
+        for (j = 0; j < story.objects[i].take_count; j++)
+            check_test(p, &story.objects[i].takes[j].when);
+    }
     for (i = 0; i < story.action_count; i++)
         for (j = 0; j < story.actions[i].need_count; j++)
             check_test(p, &story.actions[i].needs[j]);
+}
+
+/* Starts an object in the piece of scenery its "in:" line names. */
+static void start_in_scenery(Parser *p, Object *object)
+{
+    int holder = find_object_id(object->where);
+
+    if (holder < 0)
+        story_error(p, object->where_line, "%s \"%s\" is in \"%s\", which "
+                    "is not a room%s", kind_of(object), object->id,
+                    object->where,
+                    object->scenery ? "" : " or a piece of scenery");
+    else if (!story.objects[holder].scenery)
+        story_error(p, object->where_line, "object \"%s\" is in \"%s\", "
+                    "which is an object the player can carry off, so "
+                    "nothing can be put in it; only scenery can hold things",
+                    object->id, object->where);
+    else if (object->scenery)
+        story_error(p, object->where_line, "scenery \"%s\" cannot be in "
+                    "another piece of scenery; only an object can",
+                    object->id);
+    else if (object->untouched)
+        story_error(p, object->where_line, "object \"%s\" starts in \"%s\", "
+                    "so its \"untouched:\" text would never be printed",
+                    object->id, object->where);
+    else {
+        object->room = NOWHERE;
+        object->holder = object->start = holder;
+        object->prep = "in";
+    }
 }
 
 /*
@@ -1307,6 +1453,7 @@ static void resolve_story(Parser *p)
             }
         }
         resolve_variants(p, room->variants, room->variant_count, "desc if");
+        apply_is(p, room->id, room->is, room->is_line);
     }
     for (i = 0; i < story.object_count; i++) {
         Object *object = &story.objects[i];
@@ -1329,9 +1476,7 @@ static void resolve_story(Parser *p)
             if (object->room < 0 && strcmp(object->where, "nowhere") == 0)
                 object->room = NOWHERE;
             else if (object->room < 0)
-                story_error(p, object->where_line,
-                            "%s \"%s\" is in \"%s\", which is not a room",
-                            kind_of(object), object->id, object->where);
+                start_in_scenery(p, object);
         } else if (object->scenery) {
             story_error(p, object->where_line, "scenery \"%s\" cannot be in "
                         "\"inventory\"; it has to be in a room", object->id);
@@ -1345,9 +1490,13 @@ static void resolve_story(Parser *p)
         }
         resolve_variants(p, object->variants, object->variant_count,
                          "desc if");
+        resolve_variants(p, object->takes, object->take_count, "holds if");
+        apply_is(p, object->id, object->is, object->is_line);
     }
     for (i = 0; i < story.action_count; i++)
         resolve_action(p, &story.actions[i]);
+    for (i = 0; i < story.object_count; i++)
+        check_kinds(p, &story.objects[i]);
     check_tests(p);
     for (j = 0; j < story.fact_count; j++)
         if (story.facts[j].made && strcmp(story.facts[j].word, LIGHT) == 0)
@@ -1583,6 +1732,44 @@ static bool is_at(const Object *object, int place)
     return object->room == place;
 }
 
+/* True if what a statement says is so at the moment. */
+static bool holds(const Statement *s)
+{
+    const Object *object;
+    bool so;
+
+    if (s->fact >= 0) {
+        so = story.facts[s->fact].on;
+    } else {
+        object = &story.objects[s->thing];
+        so = s->holder >= 0 ? object->holder == s->holder
+                            : is_at(object, s->room);
+    }
+    return so != s->negated;
+}
+
+/*
+ * True if a container can be got into now: one of its "holds:" lines has
+ * no "if", or an "if" that holds. Scenery that is no container is always
+ * open, whatever actions have put on it or in it.
+ */
+static bool is_open(const Object *container)
+{
+    int i;
+
+    for (i = 0; i < container->take_count; i++)
+        if (!container->takes[i].when.text ||
+            holds(&container->takes[i].when))
+            return true;
+    return container->take_count == 0;
+}
+
+/* True if an object is shut away in a container. */
+static bool shut_away(const Object *object)
+{
+    return object->holder >= 0 && !is_open(&story.objects[object->holder]);
+}
+
 /*
  * True if the player can't see: the room is dark and nothing lit is in it
  * or in the player's hands. A room or a thing is lit while the story's
@@ -1601,7 +1788,7 @@ static bool in_the_dark(void)
             continue;
         if (fact->room == here)
             return false;
-        if (fact->thing >= 0 &&
+        if (fact->thing >= 0 && !shut_away(&story.objects[fact->thing]) &&
             (is_at(&story.objects[fact->thing], here) ||
              is_at(&story.objects[fact->thing], CARRIED)))
             return false;
@@ -1611,6 +1798,8 @@ static bool in_the_dark(void)
 
 static bool in_scope(const Object *object, int scope)
 {
+    if (shut_away(object))
+        return false;
     /*
      * In the dark the player has only what they are carrying, but can pick
      * up again by feel a thing they have carried and put down there.
@@ -1769,22 +1958,6 @@ static bool answer(char **words, int count, int choices)
     return found > 0;
 }
 
-/* True if what a statement says is so at the moment. */
-static bool holds(const Statement *s)
-{
-    const Object *object;
-    bool so;
-
-    if (s->fact >= 0) {
-        so = story.facts[s->fact].on;
-    } else {
-        object = &story.objects[s->thing];
-        so = s->holder >= 0 ? object->holder == s->holder
-                            : is_at(object, s->room);
-    }
-    return so != s->negated;
-}
-
 /* Puts an object in a room, in the player's hands or nowhere. */
 static void move_object(int i, int room)
 {
@@ -1833,7 +2006,7 @@ static bool say_contents(int holder)
     int i, count = 0;
 
     for (i = 0; i < story.object_count; i++)
-        if (story.objects[i].holder == holder)
+        if (story.objects[i].holder == holder && !shut_away(&story.objects[i]))
             matches[count++] = i;
     if (count == 0)
         return false;
@@ -2205,6 +2378,56 @@ static const char *joining_word(const char *verb, int first)
     return prepositions[row][0];
 }
 
+/* True if a container takes a thing now: the thing is of a kind it holds. */
+static bool takes_in(const Object *container, int thing)
+{
+    int i, j;
+
+    for (i = 0; i < container->take_count; i++) {
+        const Variant *line = &container->takes[i];
+
+        if (line->when.text && !holds(&line->when))
+            continue;
+        if (lists_word(line->text, "anything"))
+            return true;
+        for (j = 0; j < story.fact_count; j++)
+            if (story.facts[j].on && story.facts[j].thing == thing &&
+                lists_word(line->text, story.facts[j].word))
+                return true;
+    }
+    return false;
+}
+
+/*
+ * Puts an object in a container, as in "put tin in drawer", or says why it
+ * can't be done. `first` and `other` are their names. Returns false,
+ * saying nothing, if the second thing is no container or the first is no
+ * object.
+ */
+static bool put_in(int thing, int container, const char *first,
+                   const char *other)
+{
+    Object *object = &story.objects[thing];
+    const Object *holder = &story.objects[container];
+
+    if (strcmp(command.verb, "put") != 0 || holder->take_count == 0 ||
+        command.prep_row != find_preposition("in") || object->scenery)
+        return false;
+    if (!is_open(holder)) {
+        say("%c%s isn't open.", toupper((unsigned char)other[0]), other + 1);
+    } else if (!takes_in(holder, thing)) {
+        say("%c%s won't go in %s.", toupper((unsigned char)first[0]),
+            first + 1, other);
+    } else {
+        move_object(thing, NOWHERE);
+        object->holder = container;
+        object->prep = "in";
+        object->moved = true;
+        say("You put %s in %s.", first, other);
+    }
+    return true;
+}
+
 /* Does the command to the things the player named, if the story lets it. */
 static void perform(int second)
 {
@@ -2224,12 +2447,14 @@ static void perform(int second)
              command.prep_row == find_preposition("in")))
             say("%c%s is already %s %s.", toupper((unsigned char)first[0]),
                 first + 1, object->prep, other);
-        else
+        else if (!put_in(command.first, second, first, other))
             say("You can't %s %s %s %s.", verb, first, command.prep, other);
         free(other);
     } else if ((prep = joining_word(verb, command.first)) != NULL) {
         say("%c%s %s %s what?", toupper((unsigned char)verb[0]), verb + 1,
             first, prep);
+    } else if (strcmp(verb, "put") == 0) {
+        say("Put %s where?", first);
     } else {
         say("You can't %s %s.", verb, first);
     }
@@ -2441,7 +2666,9 @@ static bool carry_out(char *line)
         verb = remove_particle(rest, &n, "up") ? V_TAKE : V_UNKNOWN;
     else if (verb == V_PUT)
         verb = remove_particle(rest, &n, "down") ? V_DROP : V_UNKNOWN;
-    if (verb == V_UNKNOWN && find_story_verb(words[0], NULL, NULL)) {
+    /* "put" is always a command, for "put tin in drawer". */
+    if (verb == V_UNKNOWN && (find_story_verb(words[0], NULL, NULL) ||
+                              strcmp(words[0], "put") == 0)) {
         story_command(words, count);
         return true;
     }

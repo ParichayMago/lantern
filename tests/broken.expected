@@ -32,25 +32,29 @@ tests/broken.story:82: "if:" says when an action can happen, so it must come aft
 tests/broken.story:83: "then:" says what an action changes, so it must come after an "action:" line
 tests/broken.story:84: "text:" is what the player reads when an action happens, so it must come after an "action:" line
 tests/broken.story:88: "desc if" needs something to test, as in "desc if gate is raised:"
-tests/broken.story:90: "name" cannot be followed by "if"; only "desc" and the exits can, as in "desc if gate is raised:" or "north if gate is raised:"
+tests/broken.story:90: "name" cannot be followed by "if"; only "desc", "holds" and the exits can, as in "desc if gate is raised:" or "north if gate is raised:"
 tests/broken.story:92: unknown key "colour if wet"
 tests/broken.story:125: "text:" is given twice
 tests/broken.story:126: this line starts with "north:" but is indented, which would make it part of the text above; remove the indentation
 tests/broken.story:127: "north:" belongs to a room, but here it comes under an action; move it up to the room's own lines
 tests/broken.story:128: "name:" must come after a "room:", "object:" or "scenery:" line
 tests/broken.story:162: "north if" needs something to test, as in "north if gate is raised:"
-tests/broken.story:163: "no north" cannot be followed by "if"; only "desc" and the exits can, as in "desc if gate is raised:" or "north if gate is raised:"
+tests/broken.story:163: "no north" cannot be followed by "if"; only "desc", "holds" and the exits can, as in "desc if gate is raised:" or "north if gate is raised:"
 tests/broken.story:167: "up if crank is in inventory:" needs a value
 tests/broken.story:170: "down:" belongs to a room, but here it comes under the scenery "weed"; move it up to the room's own lines, above the things in the room
 tests/broken.story:177: "dark:" is given twice
 tests/broken.story:180: "dark:" makes a room dark, so it must come among a room's own lines, after "room:" and above the things in the room
+tests/broken.story:212: "is:" says what is so of a room or a thing from the start, so it must come after a "room:", "object:" or "scenery:" line
+tests/broken.story:213: "holds:" lets the player put things in a piece of scenery, so it must come after a "scenery:" line
+tests/broken.story:216: "holds:" is for scenery; object "purse" can be carried off, so nothing can be put in it
+tests/broken.story:218: "is:" is given twice; put all the words on one line
 tests/broken.story:19: exit north leads to "attic", which is not a room
 tests/broken.story:54: "no east:" needs some text to print
 tests/broken.story:89: "wheel is turning": "wheel" is not a room, an object or scenery
 tests/broken.story:164: exit south leads to "weir", which is not a room
 tests/broken.story:165: "east if:" should read like "gate is raised", "gate is not raised", "crank is on post" or "crank is nowhere", one to a line, but this is "gate"
 tests/broken.story:13: object "orphan" is not in any room: it has no "in:" line and no room above it
-tests/broken.story:28: object "lamp" is in "attic", which is not a room
+tests/broken.story:28: object "lamp" is in "attic", which is not a room or a piece of scenery
 tests/broken.story:40: scenery "fog" cannot be in "inventory"; it has to be in a room
 tests/broken.story:43: scenery "mist" is in "attic", which is not a room
 tests/broken.story:72: object "sign" starts in "inventory", so its "untouched:" text would never be printed
@@ -64,6 +68,12 @@ tests/broken.story:198: scenery "beam" is in "mill" twice
 tests/broken.story:201: scenery "pipe" is in several rooms, so "nowhere" cannot be one of them
 tests/broken.story:204: scenery "duct" is in several rooms, so "inventory" cannot be one of them
 tests/broken.story:207: "in:" needs a value
+tests/broken.story:219: object "purse" is in "rug", which is an object the player can carry off, so nothing can be put in it; only scenery can hold things
+tests/broken.story:226: scenery "bin" cannot be in another piece of scenery; only an object can
+tests/broken.story:223: "holds if:" should read like "gate is raised", "gate is not raised", "crank is on post" or "crank is nowhere", one to a line, but this is "bin"
+tests/broken.story:225: "is:" lists words of your own, such as "is: small"; "in" says where a thing is, which is what "in:" is for
+tests/broken.story:225: "is:" lists words of your own, such as "is: small"; "nowhere" says where a thing is, which is what "in:" is for
+tests/broken.story:230: object "pin" starts in "bin", so its "untouched:" text would never be printed
 tests/broken.story:112: an action is a verb and the id of a thing, as in "turn crank", or a verb and two things with a word such as "on" between them, as in "put crank on post"; this one is "turn"
 tests/broken.story:113: action "turn the crank": leave out "the"; an action names a thing by its id alone, as in "turn crank"
 tests/broken.story:114: an action cannot use the verb "take", because "take" is a command lantern already carries out itself
@@ -94,11 +104,14 @@ tests/broken.story:184: action "blow out the torch": leave out "the"; an action 
 tests/broken.story:185: action "put out/ torch" has a "/" with no verb beside it
 tests/broken.story:186: "out" is not a word lantern knows for joining two things; use one such as "on", "in", "with", "to", "at", "from", "under", "over", "through" or "behind"
 tests/broken.story:187: "the" is not a word lantern knows for joining two things; use one such as "on", "in", "with", "to", "at", "from", "under", "over", "through" or "behind"
+tests/broken.story:211: action "fill bin" has no "text:" line, so the player would not be told what happened
+tests/broken.story:222: scenery "bin" holds things that are "tiny", but nothing in the story ever is: no object has "is: tiny"; write "holds: anything" to let it take any object
 tests/broken.story:91: "gate is raised" is tested here, but no action has a "then: gate is raised" line to make it so
 tests/broken.story:164: "gate is raised" is tested here, but no action has a "then: gate is raised" line to make it so
 tests/broken.story:166: "crank is on post" is tested here, but no action has a "then: crank is on post" line to put it there
 tests/broken.story:109: "gate is not raised" is tested here, but no action has a "then: gate is raised" line to make it so
 tests/broken.story:110: "gate is open" is tested here, but no action has a "then: gate is open" line to make it so
+tests/broken.story:224: "bin is open" is tested here, but no action has a "then: bin is open" line to make it so
 tests/broken.story:149: "crank is on gate" is tested here, but no action has a "then: crank is on gate" line to put it there
 tests/broken.story:153: "crank is on gate" is tested here, but no action has a "then: crank is on gate" line to put it there
 tests/broken.story:157: "post is oiled" is tested here, but no action has a "then: post is oiled" line to make it so
