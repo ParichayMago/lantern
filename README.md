@@ -40,6 +40,24 @@ The player can name an object by any words from its name, so a brass lamp
 answers to `lamp`, `brass` or `brass lamp`. Capitals and words like `the`
 are ignored.
 
+`it` is the thing the player last named in a command, so there is no need
+to name it twice:
+
+```
+> take lamp
+Taken.
+
+> light it
+You turn up the wick and put a match to it. The flame steadies behind the
+glass.
+```
+
+That is the thing last taken, dropped or examined, or the first thing in a
+command like `put crank on post`, whether or not the command could be done.
+`take all` and `drop all` only change what `it` is when there is just one
+thing to take or drop. Until the player has named something, the game says
+it doesn't know what `it` means.
+
 If the words fit more than one thing, the game asks which one is meant, and
 the player can answer with a word or two that picks one out:
 

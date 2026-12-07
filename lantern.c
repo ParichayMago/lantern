@@ -156,6 +156,7 @@ static struct {
 
 static int here;     /* index of the room the player is in */
 static int *matches; /* scratch space for find_objects, one per object */
+static int named = -1; /* what "it" is: the thing last named, or -1 */
 
 typedef void Action(int object);
 
@@ -1861,8 +1862,8 @@ static bool has_word(const char *text, const char *word)
 
 /*
  * How well the player's words describe an object: 2 if they are its whole
- * name or its id, 1 if each is in its name or its extra words, 0 if they
- * don't fit.
+ * name or its id, or "it" and this is the thing the player last named, 1 if
+ * each is in its name or its extra words, 0 if they don't fit.
  */
 static int describes(char **words, int count, const Object *object)
 {
@@ -1872,6 +1873,9 @@ static int describes(char **words, int count, const Object *object)
     bool all_in_name = true;
 
     if (count == 1 && same_word(words[0], object->id, strlen(object->id)))
+        return 2;
+    if (count == 1 && strcmp(words[0], "it") == 0 && named >= 0 &&
+        object == &story.objects[named])
         return 2;
 
     cursor = object->name;
@@ -1910,6 +1914,17 @@ static int find_objects(char **words, int count, int scope)
         if (score && score == best)
             matches[found++] = i;
     }
+    return found;
+}
+
+/*
+ * Has "it" stand for the thing listed in matches, if there is just one of
+ * the `found` of them. Returns found.
+ */
+static int name_match(int found)
+{
+    if (found == 1)
+        named = matches[0];
     return found;
 }
 
@@ -2189,6 +2204,7 @@ static void examine_object(int i)
         current_desc(object->desc, object->variants, object->variant_count);
     bool described = desc && *desc;
 
+    named = i;
     if (story_does("examine", i, false))
         return;
     if (described)
@@ -2199,6 +2215,7 @@ static void examine_object(int i)
 
 static void take_object(int i)
 {
+    named = i;
     if (story_does("take", i, false))
         return;
     move_object(i, CARRIED);
@@ -2207,6 +2224,7 @@ static void take_object(int i)
 
 static void drop_object(int i)
 {
+    named = i;
     if (story_does("drop", i, false))
         return;
     move_object(i, here);
@@ -2216,6 +2234,7 @@ static void drop_object(int i)
 /* Scenery is only taken, or not, as a story's own action for it says. */
 static void take_scenery(int i)
 {
+    named = i;
     if (!story_does("take", i, false))
         say("You can't take that.");
 }
@@ -2289,7 +2308,7 @@ static void take_or_drop(char **words, int count, bool taking)
     }
 
     if (is_all(words, count)) {
-        n = objects_in(from);
+        n = name_match(objects_in(from));
         if (n == 0 && taking && in_the_dark())
             say("It is too dark to see what there is to take.");
         else if (n == 0)
@@ -2311,9 +2330,9 @@ static void take_or_drop(char **words, int count, bool taking)
     if (i == UNCLEAR)
         return;
     if (i == NOTHING && taking) {
-        if (find_objects(words, count, HELD)) {
+        if (name_match(find_objects(words, count, HELD))) {
             say("You already have that.");
-        } else if (find_objects(words, count, SCENERY)) {
+        } else if (name_match(find_objects(words, count, SCENERY))) {
             i = pick_match(scenery_to_take(words, count), take_scenery);
             if (i == NOTHING)
                 say("You can't take that.");
@@ -2325,7 +2344,7 @@ static void take_or_drop(char **words, int count, bool taking)
         return;
     }
     if (i == NOTHING) {
-        if (find_objects(words, count, LOOSE | SCENERY | RESTING))
+        if (name_match(find_objects(words, count, LOOSE | SCENERY | RESTING)))
             say("You aren't carrying that.");
         else
             say("You don't have that.");
@@ -2350,6 +2369,7 @@ static void take_all_from(int holder)
         if (story.objects[i].holder == holder &&
             in_scope(&story.objects[i], RESTING))
             matches[n++] = i;
+    name_match(n);
     if (n == 0)
         say("There is nothing there to take.");
     for (i = 0; i < n; i++) {
@@ -2583,7 +2603,7 @@ static void perform(int second)
 
 static void first_chosen(int i)
 {
-    command.first = i;
+    command.first = named = i;
     if (!command.prep) {
         perform(-1);
         return;
@@ -2804,12 +2824,33 @@ static bool is_command_word(const char *word)
     return verb != V_UNKNOWN && verb != V_PUT;
 }
 
+/*
+ * True if one of the words is "it" and it can't stand for anything: the
+ * player has named no thing yet, and no thing in the story is called that.
+ */
+static bool it_is_nothing(char **words, int count)
+{
+    char *it = NULL;
+    int i;
+
+    for (i = 0; i < count; i++)
+        if (strcmp(words[i], "it") == 0)
+            it = words[i];
+    if (!it || named >= 0)
+        return false;
+    for (i = 0; i < story.object_count; i++)
+        if (describes(&it, 1, &story.objects[i]))
+            return false;
+    return true;
+}
+
 /* Carries out one line typed by the player. Returns false to stop playing. */
 static bool carry_out(char *line)
 {
     char *words[MAX_WORDS], **rest = words + 1;
     int count = split_words(line, words), n = count - 1, dir, i;
     int choices = question.count;
+    bool story_verb;
     Verb verb;
 
     /* A question only waits for the very next line. */
@@ -2836,8 +2877,13 @@ static bool carry_out(char *line)
     else if (verb == V_PUT)
         verb = remove_particle(rest, &n, "down") ? V_DROP : V_UNKNOWN;
     /* "put" is always a command, for "put tin in drawer". */
-    if (verb == V_UNKNOWN && (find_story_verb(words[0], NULL, NULL) ||
-                              strcmp(words[0], "put") == 0)) {
+    story_verb = verb == V_UNKNOWN && (find_story_verb(words[0], NULL, NULL) ||
+                                       strcmp(words[0], "put") == 0);
+    if ((story_verb || verb != V_UNKNOWN) && it_is_nothing(rest, n)) {
+        say("I don't know what you mean by \"it\".");
+        return true;
+    }
+    if (story_verb) {
         story_command(words, count);
         return true;
     }
