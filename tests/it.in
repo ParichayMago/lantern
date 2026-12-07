@@ -48,3 +48,15 @@ it
 drop all
 take it
 i
+take brass
+x hook
+hang brass on it
+x it
+take it
+x nail
+hang brass on peg
+it
+x hook
+hang brass on peg
+drop it
+i

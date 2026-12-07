@@ -34,7 +34,12 @@ name: an iron key
 
 scenery: hook
 name: a hook
-desc: A bent nail, really.
+words: peg
+desc: A cup hook, screwed into a beam.
+
+scenery: nail
+name: a rusty nail
+words: peg
 
 action: hang/put brass on hook
 text: You hang the brass key on the hook.

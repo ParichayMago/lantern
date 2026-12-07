@@ -156,7 +156,14 @@ static struct {
 
 static int here;     /* index of the room the player is in */
 static int *matches; /* scratch space for find_objects, one per object */
-static int named = -1; /* what "it" is: the thing last named, or -1 */
+
+/*
+ * The thing the player last named, and the thing "it" stands for in the
+ * command being carried out, which is the one named before that command:
+ * in "unlock door with it" the door is named before "it" is looked for.
+ * Each is -1 if there is none.
+ */
+static int named = -1, it = -1;
 
 typedef void Action(int object);
 
@@ -1862,8 +1869,8 @@ static bool has_word(const char *text, const char *word)
 
 /*
  * How well the player's words describe an object: 2 if they are its whole
- * name or its id, or "it" and this is the thing the player last named, 1 if
- * each is in its name or its extra words, 0 if they don't fit.
+ * name or its id, or "it" and this is the thing that stands for, 1 if each
+ * is in its name or its extra words, 0 if they don't fit.
  */
 static int describes(char **words, int count, const Object *object)
 {
@@ -1874,8 +1881,8 @@ static int describes(char **words, int count, const Object *object)
 
     if (count == 1 && same_word(words[0], object->id, strlen(object->id)))
         return 2;
-    if (count == 1 && strcmp(words[0], "it") == 0 && named >= 0 &&
-        object == &story.objects[named])
+    if (count == 1 && strcmp(words[0], "it") == 0 && it >= 0 &&
+        object == &story.objects[it])
         return 2;
 
     cursor = object->name;
@@ -1918,8 +1925,8 @@ static int find_objects(char **words, int count, int scope)
 }
 
 /*
- * Has "it" stand for the thing listed in matches, if there is just one of
- * the `found` of them. Returns found.
+ * Takes the player to have named the thing listed in matches, if there is
+ * just one of the `found` of them. Returns found.
  */
 static int name_match(int found)
 {
@@ -2830,16 +2837,16 @@ static bool is_command_word(const char *word)
  */
 static bool it_is_nothing(char **words, int count)
 {
-    char *it = NULL;
+    char *word = NULL;
     int i;
 
     for (i = 0; i < count; i++)
         if (strcmp(words[i], "it") == 0)
-            it = words[i];
-    if (!it || named >= 0)
+            word = words[i];
+    if (!word || it >= 0)
         return false;
     for (i = 0; i < story.object_count; i++)
-        if (describes(&it, 1, &story.objects[i]))
+        if (describes(&word, 1, &story.objects[i]))
             return false;
     return true;
 }
@@ -2857,6 +2864,8 @@ static bool carry_out(char *line)
     question.count = 0;
     if (choices && count > 0 && answer(words, count, choices))
         return true;
+    /* An answer is part of the command that asked, so "it" is as it was. */
+    it = named;
 
     if (count < 0) {
         say("That is too many words for me.");

@@ -54,6 +54,8 @@ glass.
 
 That is the thing last taken, dropped or examined, or the first thing in a
 command like `put crank on post`, whether or not the command could be done.
+In such a command `it` can be either thing, and still means what it meant
+before: after `examine post`, `put crank on it` puts the crank on the post.
 `take all` and `drop all` only change what `it` is when there is just one
 thing to take or drop. Until the player has named something, the game says
 it doesn't know what `it` means.

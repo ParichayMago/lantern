@@ -40,9 +40,9 @@ Exits: north.
 
 > It catches.
 
-> A bent nail, really.
+> A cup hook, screwed into a beam.
 
-> A bent nail, really.
+> A cup hook, screwed into a beam.
 
 > Which do you mean: a brass key or an iron key?
 
@@ -62,7 +62,7 @@ Exits: north.
 
 > You can't take that.
 
-> A bent nail, really.
+> A cup hook, screwed into a beam.
 
 > Dropped.
 
@@ -111,6 +111,30 @@ a brass key: dropped.
 a tin bucket: dropped.
 
 > Taken.
+
+> You are carrying an iron key.
+
+> Taken.
+
+> A cup hook, screwed into a beam.
+
+> You hang the brass key on the hook.
+
+> You see nothing special about it.
+
+> Taken.
+
+> You see nothing special about it.
+
+> Which do you mean: a hook or a rusty nail?
+
+> You can't hang the brass key on the rusty nail.
+
+> A cup hook, screwed into a beam.
+
+> Which do you mean: a hook or a rusty nail?
+
+> Dropped.
 
 > You are carrying an iron key.
 
