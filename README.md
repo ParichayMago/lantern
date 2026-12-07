@@ -84,8 +84,8 @@ before: after `examine post`, `put crank on it` puts the crank on the post.
 thing to take or drop. Until the player has named something, the game says
 it doesn't know what `it` means.
 
-If the words fit more than one thing, the game asks which one is meant, and
-the player can answer with a word or two that picks one out:
+If the words fit more than one thing equally well, the game asks which one
+is meant, and the player can answer with a word or two that picks one out:
 
 ```
 > take iron
@@ -360,7 +360,16 @@ own, make it a separate piece of scenery instead.
 
 When the player's words fit more than one thing, a thing whose whole name
 was typed wins, so `x key` means "a key" even if a door nearby has `key`
-among its extra words. Otherwise the game asks which one is meant.
+among its extra words. Failing that, a thing wins if the words have the
+noun of its name among them. The noun is the last word of the name, or the
+last before `of` or a joining word such as `from`: `crab` in "a dead crab",
+`tin` in "a tin of grease". So `take crab` means the dead crab and not "a
+crab pot". Otherwise the game asks which one is meant, as it does for
+`take key` with "an iron key" and "a brass key" in the room.
+
+The player can also use a thing's id as a word for it, but the id counts
+for no more than one of its extra words. Calling the iron key `key` and the
+brass one `brasskey` does not make `key` mean the iron one.
 
 ### Making things happen
 

@@ -1893,37 +1893,67 @@ static bool has_word(const char *text, const char *word)
     return false;
 }
 
+/* True if the len characters at text spell "of" or a joining word. */
+static bool starts_more(const char *text, size_t len)
+{
+    int i, j;
+
+    for (i = 0; i < PREP_COUNT; i++)
+        for (j = 0; j < 3 && prepositions[i][j]; j++)
+            if (same_word(prepositions[i][j], text, len))
+                return true;
+    return same_word("of", text, len);
+}
+
 /*
- * How well the player's words describe an object: 2 if they are its whole
- * name or its id, or "it" and this is the thing that stands for, 1 if each
- * is in its name or its extra words, 0 if they don't fit.
+ * How well the player's words describe an object: 3 if they are its whole
+ * name, or "it" and this is the thing that stands for; 2 if they fit and
+ * one of them is the noun of its name; 1 if they only fit, each being a
+ * word of its name, one of its extra words or its id; 0 if they don't.
+ *
+ * The noun is the last word of the name, or of what comes before "of" or a
+ * joining word: "crab" in "a dead crab", "tin" in "a tin of grease". So
+ * "crab" is the dead crab and not "a crab pot", while "key" fits "an iron
+ * key" and "a brass key" equally and the player is asked which is meant.
  */
 static int describes(char **words, int count, const Object *object)
 {
-    const char *cursor, *word;
-    size_t len;
+    const char *cursor, *word, *noun = NULL;
+    size_t len, noun_len = 0;
     int i, name_words = 0;
-    bool all_in_name = true;
+    bool all_in_name = true, more = false, has_noun = false;
 
-    if (count == 1 && same_word(words[0], object->id, strlen(object->id)))
-        return 2;
     if (count == 1 && strcmp(words[0], "it") == 0 && it >= 0 &&
         object == &story.objects[it])
-        return 2;
+        return 3;
 
     cursor = object->name;
-    while ((word = next_word(&cursor, &len)) != NULL)
-        if (!is_article(word, len))
-            name_words++;
+    while ((word = next_word(&cursor, &len)) != NULL) {
+        if (is_article(word, len))
+            continue;
+        name_words++;
+        if (noun && starts_more(word, len))
+            more = true;
+        if (!more) {
+            noun = word;
+            noun_len = len;
+        }
+    }
 
     for (i = 0; i < count; i++) {
-        if (has_word(object->name, words[i]))
+        if (has_word(object->name, words[i])) {
+            if (noun && same_word(words[i], noun, noun_len))
+                has_noun = true;
             continue;
-        if (!object->words || !has_word(object->words, words[i]))
+        }
+        if (!(object->words && has_word(object->words, words[i])) &&
+            !same_word(words[i], object->id, strlen(object->id)))
             return 0;
         all_in_name = false;
     }
-    return all_in_name && count == name_words ? 2 : 1;
+    if (all_in_name && count == name_words)
+        return 3;
+    return has_noun ? 2 : 1;
 }
 
 /*
