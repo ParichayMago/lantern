@@ -48,6 +48,16 @@ tests/broken.story:212: "is:" says what is so of a room or a thing from the star
 tests/broken.story:213: "holds:" lets the player put things in a piece of scenery, so it must come after a "scenery:" line
 tests/broken.story:216: "holds:" is for scenery; object "purse" can be carried off, so nothing can be put in it
 tests/broken.story:218: "is:" is given twice; put all the words on one line
+tests/broken.story:234: "words for examine:" needs a value
+tests/broken.story:235: "words for:" needs the command the words are for, as in "words for examine: search, check"
+tests/broken.story:236: "words for climb:" is not for one of lantern's own commands, which are go, look, examine, take, drop, inventory, help and quit; a command the story adds can list several verbs in its "action:" line, as in "action: climb/scale ladder"
+tests/broken.story:237: "get" cannot be another word for "examine", because it is already a word for "take"
+tests/broken.story:237: "north" cannot be another word for "examine", because it already has a meaning of its own in what the player types
+tests/broken.story:237: "with" cannot be another word for "examine", because it already has a meaning of its own in what the player types
+tests/broken.story:237: "it" cannot be another word for "examine", because it already has a meaning of its own in what the player types
+tests/broken.story:237: "put" cannot be another word for "examine", because it already has a meaning of its own in what the player types
+tests/broken.story:239: "gaze" cannot be another word for "take", because it is already a word for "look"
+tests/broken.story:240: "words for examine" cannot be followed by "if"; only "desc", "holds" and the exits can, as in "desc if gate is raised:" or "north if gate is raised:"
 tests/broken.story:19: exit north leads to "attic", which is not a room
 tests/broken.story:54: "no east:" needs some text to print
 tests/broken.story:89: "wheel is turning": "wheel" is not a room, an object or scenery
@@ -105,6 +115,8 @@ tests/broken.story:185: action "put out/ torch" has a "/" with no verb beside it
 tests/broken.story:186: "out" is not a word lantern knows for joining two things; use one such as "on", "in", "with", "to", "at", "from", "under", "over", "through" or "behind"
 tests/broken.story:187: "the" is not a word lantern knows for joining two things; use one such as "on", "in", "with", "to", "at", "from", "under", "over", "through" or "behind"
 tests/broken.story:211: action "fill bin" has no "text:" line, so the player would not be told what happened
+tests/broken.story:243: an action cannot use the verb "gaze", because "gaze" is a command lantern already carries out itself
+tests/broken.story:246: an action cannot use the verb "peruse out", because "peruse" is a command lantern already carries out itself; an action can be for "peruse" alone, as in "peruse crank"
 tests/broken.story:222: scenery "bin" holds things that are "tiny", but nothing in the story ever is: no object has "is: tiny"; write "holds: anything" to let it take any object
 tests/broken.story:91: "gate is raised" is tested here, but no action has a "then: gate is raised" line to make it so
 tests/broken.story:164: "gate is raised" is tested here, but no action has a "then: gate is raised" line to make it so

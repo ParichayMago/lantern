@@ -228,3 +228,20 @@ in: beam
 object: pin
 untouched: A pin glints.
 in: bin
+
+# Mistakes in "words for" lines, which give a command more words.
+
+words for examine:
+words for: search
+words for climb: scale
+words for examine: get, north, with, it, put
+words for look: gaze
+words for take: gaze
+words for examine if bin is open: check
+words for examine: peruse
+
+action: gaze crank
+text: It stares back.
+
+action: peruse out crank
+text: Nothing is written on it.

@@ -140,10 +140,24 @@ typedef struct {
     bool faulty; /* its "action:" line was wrong, and has been reported */
 } StoryAction;
 
+/* The commands the engine carries out itself, and "pick" and "put". */
+typedef enum {
+    V_UNKNOWN, V_GO, V_LOOK, V_EXAMINE, V_TAKE, V_DROP, V_PICK, V_PUT,
+    V_INVENTORY, V_HELP, V_QUIT
+} Verb;
+
+/* A word the player can type for one of those commands. */
+typedef struct {
+    const char *word;
+    Verb verb;
+} VerbWord;
+
 static struct {
     char *title, *intro;
     char *start;
     int start_line;
+    VerbWord *verbs; /* the words that "words for" lines add to the engine's */
+    int verb_count;
     Room *rooms;
     int room_count;
     Object *objects;
@@ -308,6 +322,60 @@ static int find_preposition(const char *word)
     return -1;
 }
 
+/* The engine's own words for its commands. Each command's name is first. */
+static const VerbWord own_verbs[] = {
+    {"go", V_GO},           {"walk", V_GO},         {"look", V_LOOK},
+    {"l", V_LOOK},          {"examine", V_EXAMINE}, {"x", V_EXAMINE},
+    {"inspect", V_EXAMINE}, {"take", V_TAKE},       {"get", V_TAKE},
+    {"grab", V_TAKE},       {"remove", V_TAKE},     {"drop", V_DROP},
+    {"pick", V_PICK},       {"put", V_PUT},         {"inventory", V_INVENTORY},
+    {"inv", V_INVENTORY},   {"i", V_INVENTORY},     {"help", V_HELP},
+    {"quit", V_QUIT},       {"q", V_QUIT},
+};
+
+enum { OWN_VERB_COUNT = sizeof own_verbs / sizeof own_verbs[0] };
+
+/* The command a word is for, in the engine's words or the story's. */
+static Verb find_verb(const char *word)
+{
+    int i;
+
+    for (i = 0; i < OWN_VERB_COUNT; i++)
+        if (strcmp(word, own_verbs[i].word) == 0)
+            return own_verbs[i].verb;
+    for (i = 0; i < story.verb_count; i++)
+        if (strcmp(word, story.verbs[i].word) == 0)
+            return story.verbs[i].verb;
+    return V_UNKNOWN;
+}
+
+static const char *verb_name(Verb verb)
+{
+    int i;
+
+    for (i = 0; own_verbs[i].verb != verb; i++)
+        ;
+    return own_verbs[i].word;
+}
+
+/*
+ * True if the word has a meaning of its own in what the player types,
+ * other than as a verb: a direction, a joining word and the like.
+ */
+static bool is_reserved(const char *word)
+{
+    static const char *const others[] = {
+        "all", "everything", "it", "and", "then", "around",
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof others / sizeof others[0]; i++)
+        if (strcmp(word, others[i]) == 0)
+            return true;
+    return find_direction(word, true) >= 0 || find_preposition(word) >= 0 ||
+           is_article(word, strlen(word));
+}
+
 static int find_room(const char *id)
 {
     int i;
@@ -333,7 +401,7 @@ static int find_object_id(const char *id)
 typedef enum {
     K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_SCENERY, K_NAME,
     K_DESC, K_WORDS, K_UNTOUCHED, K_IN, K_ACTION, K_IF, K_THEN, K_TEXT,
-    K_DARK, K_IS, K_HOLDS, K_EXIT, K_NO_EXIT
+    K_DARK, K_IS, K_HOLDS, K_EXIT, K_NO_EXIT, K_WORDS_FOR
 } Key;
 
 typedef struct {
@@ -369,6 +437,9 @@ static const char *const key_names[] = {
     "dark", "is", "holds"
 };
 
+/* What a key starts with if it gives a command more words. */
+#define WORDS_FOR "words for"
+
 static Key classify_key(const char *key, int *dir)
 {
     int i;
@@ -377,6 +448,10 @@ static Key classify_key(const char *key, int *dir)
     for (i = 1; i < (int)(sizeof key_names / sizeof key_names[0]); i++)
         if (strcmp(key, key_names[i]) == 0)
             return (Key)i;
+    if (strncmp(key, WORDS_FOR, strlen(WORDS_FOR)) == 0 &&
+        (isspace((unsigned char)key[strlen(WORDS_FOR)]) ||
+         !key[strlen(WORDS_FOR)]))
+        return K_WORDS_FOR;
     *dir = find_direction(key, false);
     if (*dir >= 0)
         return K_EXIT;
@@ -602,6 +677,63 @@ static void misplaced_exit(Parser *p, const char *key, const Object *object)
                     "after a \"room:\" line", key);
 }
 
+/*
+ * Makes sense of a line such as "words for examine: search, check", which
+ * gives one of the engine's own commands more words for the player to type.
+ */
+static void add_verb_words(Parser *p, const char *key, const char *value)
+{
+    const char *command = key + strlen(WORDS_FOR), *word;
+    Verb verb, meaning;
+    size_t len, i;
+    char *copy;
+
+    while (isspace((unsigned char)*command))
+        command++;
+    verb = find_verb(command);
+    if (!*command) {
+        story_error(p, p->line, "\"" WORDS_FOR ":\" needs the command the "
+                    "words are for, as in \"" WORDS_FOR " examine: search, "
+                    "check\"");
+        return;
+    }
+    if (verb == V_UNKNOWN || verb == V_PICK || verb == V_PUT) {
+        story_error(p, p->line, "\"%s:\" is not for one of lantern's own "
+                    "commands, which are go, look, examine, take, drop, "
+                    "inventory, help and quit; a command the story adds can "
+                    "list several verbs in its \"action:\" line, as in "
+                    "\"action: climb/scale ladder\"", key);
+        return;
+    }
+    while ((word = next_word(&value, &len)) != NULL) {
+        copy = copy_string(word);
+        copy[len] = '\0';
+        for (i = 0; i < len; i++)
+            copy[i] = (char)tolower((unsigned char)copy[i]);
+        meaning = find_verb(copy);
+        if (meaning == verb) {
+            free(copy);
+            continue;
+        }
+        if (meaning == V_PICK || meaning == V_PUT || is_reserved(copy)) {
+            story_error(p, p->line, "\"%s\" cannot be another word for "
+                        "\"%s\", because it already has a meaning of its own "
+                        "in what the player types", copy, verb_name(verb));
+        } else if (meaning != V_UNKNOWN) {
+            story_error(p, p->line, "\"%s\" cannot be another word for "
+                        "\"%s\", because it is already a word for \"%s\"",
+                        copy, verb_name(verb), verb_name(meaning));
+        } else {
+            i = (size_t)story.verb_count++;
+            story.verbs = xrealloc(story.verbs, (i + 1) * sizeof *story.verbs);
+            story.verbs[i].word = copy;
+            story.verbs[i].verb = verb;
+            continue;
+        }
+        free(copy);
+    }
+}
+
 static void parse_entry(Parser *p, const char *key, const char *when,
                         const char *value)
 {
@@ -653,6 +785,9 @@ static void parse_entry(Parser *p, const char *key, const char *when,
         break;
     case K_INTRO:
         start_text(p, &story.intro, kind, value);
+        break;
+    case K_WORDS_FOR:
+        add_verb_words(p, key, value);
         break;
     case K_START:
         if (story.start)
@@ -3022,34 +3157,6 @@ static int split_words(char *line, char **words)
     }
 }
 
-typedef enum {
-    V_UNKNOWN, V_GO, V_LOOK, V_EXAMINE, V_TAKE, V_DROP, V_PICK, V_PUT,
-    V_INVENTORY, V_HELP, V_QUIT
-} Verb;
-
-static Verb find_verb(const char *word)
-{
-    static const struct {
-        const char *word;
-        Verb verb;
-    } verbs[] = {
-        {"go", V_GO},          {"walk", V_GO},          {"look", V_LOOK},
-        {"l", V_LOOK},         {"examine", V_EXAMINE},  {"x", V_EXAMINE},
-        {"inspect", V_EXAMINE}, {"take", V_TAKE},       {"get", V_TAKE},
-        {"grab", V_TAKE},      {"remove", V_TAKE},      {"drop", V_DROP},
-        {"pick", V_PICK},
-        {"put", V_PUT},        {"inventory", V_INVENTORY},
-        {"inv", V_INVENTORY},  {"i", V_INVENTORY},      {"help", V_HELP},
-        {"quit", V_QUIT},      {"q", V_QUIT},
-    };
-    size_t i;
-
-    for (i = 0; i < sizeof verbs / sizeof verbs[0]; i++)
-        if (strcmp(word, verbs[i].word) == 0)
-            return verbs[i].verb;
-    return V_UNKNOWN;
-}
-
 /*
  * The command of the engine's own that a verb of one or two words stands
  * for, if it is one that is done to a thing, so that a story's action can
@@ -3093,18 +3200,11 @@ static bool is_command_word(const char *word)
  */
 static bool is_known(char *word)
 {
-    static const char *const others[] = {
-        "put", "all", "everything", "it", "and", "then", "around",
-    };
-    size_t k;
     int i, j;
 
-    if (names_a_thing(word) || is_command_word(word) ||
-        find_direction(word, true) >= 0 || find_preposition(word) >= 0)
+    if (names_a_thing(word) || find_verb(word) != V_UNKNOWN ||
+        is_reserved(word))
         return true;
-    for (k = 0; k < sizeof others / sizeof others[0]; k++)
-        if (strcmp(word, others[k]) == 0)
-            return true;
     for (i = 0; i < story.action_count; i++)
         for (j = 0; j < story.actions[i].verb_count; j++)
             if (has_word(story.actions[i].verbs[j], word))
@@ -3197,16 +3297,16 @@ static bool carry_out(char *line)
             stumped("I don't know which way that is.");
         break;
     case V_LOOK:
-        if (n == 0 || (n == 1 && strcmp(rest[0], "around") == 0))
+    case V_EXAMINE:
+        if (verb == V_LOOK &&
+            (n == 0 || (n == 1 && strcmp(rest[0], "around") == 0)))
             look();
-        else if (find_preposition(rest[0]) >= 0 &&
+        else if (n > 0 && find_preposition(rest[0]) >= 0 &&
                  find_objects(rest, n, REACH) == 0)
-            examine(rest + 1, n - 1); /* "look at lamp", "look in drawer" */
+            /* "look at lamp", "look in drawer", "search in drawer" */
+            examine(rest + 1, n - 1);
         else
             examine(rest, n);
-        break;
-    case V_EXAMINE:
-        examine(rest, n);
         break;
     case V_TAKE:
         /* "take crank from post": the joining word, if any, is at rest[i]. */

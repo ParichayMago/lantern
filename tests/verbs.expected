@@ -1,0 +1,73 @@
+Store
+
+You can see a hook and a sack here.
+Exits: north.
+
+> Bare boards.
+
+> A bent hook.
+
+> A bent hook.
+
+> A bent hook.
+
+A bent hook.
+
+> Bare boards.
+
+> Examine what?
+
+> Nothing but dust in it.
+
+> Nothing but dust in it.
+
+> Nothing but dust in it.
+
+> a hook: taken.
+a sack: taken.
+
+> You are carrying a hook and a sack.
+
+> You are carrying a hook and a sack.
+
+> Dropped.
+
+> Store
+
+You can see a hook here.
+Exits: north.
+
+> A bent hook.
+
+> I don't know the word "serch". Type "help" to see what you can do.
+
+> Examine what?
+
+> I don't know the word "shlef".
+
+> Things you can type:
+  north, south, east, west, up, down, northeast and so on (or n, s, e, w, u,
+  d, ne ...) to walk that way
+  look (or l) to describe where you are
+  examine THING (or x THING) to look closely at something
+  take THING to pick something up, or take all
+  drop THING to put something down, or drop all
+  inventory (or i) to list what you are carrying
+  anything else the story lets you do, such as turn THING or put THING on
+  THING
+  quit (or q) to stop playing
+
+> Go where?
+
+> Yard
+
+Exits: south.
+
+> Store
+
+You can see a hook here.
+Exits: north.
+
+Taken.
+
+Goodbye.

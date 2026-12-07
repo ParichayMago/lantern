@@ -195,6 +195,7 @@ Keys for the whole story, which can go anywhere in the file:
 | `title` | Printed when the game starts. Optional. |
 | `intro` | Printed after the title. Optional. |
 | `start` | Id of the room the player starts in. Without it, the first room in the file. |
+| `words for examine`, `words for take` and so on | More words the player can type for one of lantern's own commands. See [More words for a command](#more-words-for-a-command). |
 
 Keys for a room:
 
@@ -370,6 +371,33 @@ crab pot". Otherwise the game asks which one is meant, as it does for
 The player can also use a thing's id as a word for it, but the id counts
 for no more than one of its extra words. Calling the iron key `key` and the
 brass one `brasskey` does not make `key` mean the iron one.
+
+### More words for a command
+
+Players reach for their own words: `search shelves`, `check hook`. A
+`words for` line gives one of lantern's own commands more words, so that
+they mean the same as the command wherever the player types them:
+
+```
+words for examine: search, check
+words for take: steal
+```
+
+Now `search shelves`, `check the hook` and `search in drawer` do what
+`examine` does. The line can go anywhere in the file, with commas or spaces
+between the words, and a command can have several such lines.
+
+The commands that can be given more words are `go`, `look`, `examine`,
+`take`, `drop`, `inventory`, `help` and `quit`. Each word is a single word,
+and can't be one that already means something else in what the player
+types, such as `get`, `north` or `with`. A command of the story's own
+needs no such line: its `action:` line lists as many verbs as you like, as
+in `action: climb/scale ladder`.
+
+In an `action:` line a new word means the command it was given to, just as
+`get` means `take`. So with the line above, `action: search desk` is an
+action for `examine desk`, as described under
+[Changing what take, drop and examine do](#changing-what-take-drop-and-examine-do).
 
 ### Making things happen
 
