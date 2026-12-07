@@ -119,6 +119,7 @@ Keys for a room:
 | `name` | The heading printed for the room. Without it, the id. |
 | `desc` | The description printed under the name. Optional. |
 | `desc if ...` | A description to use in place of `desc` once something has happened. See [Descriptions that change](#descriptions-that-change). |
+| `dark` | Makes the room dark, and is what the player reads there without a light. See [Dark rooms](#dark-rooms). |
 | `north`, `south`, `east`, `west`, `northeast`, `northwest`, `southeast`, `southwest`, `up`, `down` | An exit: the id of the room that direction leads to. |
 | `north if ...`, `down if ...` and so on | An exit that is only there once something has happened. See [Exits that open and close](#exits-that-open-and-close). |
 | `no north`, `no down` and so on | What the player reads on trying to go that way when there is no exit, in place of "You can't go that way." |
@@ -339,9 +340,13 @@ of them is somewhere else, the player reads "You can't see that here."
 
 #### The command
 
-The verb is a single word of your choosing. It can't be one that lantern
-carries out itself, such as `take`, `drop` or `examine`. `put` is free to
-use, because lantern only acts on it in `put down`.
+The verb is a word of your choosing, or two words, as in `put out lantern`
+or `turn on lamp`. With a verb of two words, the player can type the second
+word before the thing or after it: `put out lantern` or `put lantern out`.
+
+The verb can't start with a word that lantern carries out itself, such as
+`take`, `drop` or `examine`. `put` is free to use, because lantern only
+acts on it in `put down`.
 
 The things are named by their ids. The player names them the usual way, so
 if the crank has `words: handle`, then `turn handle` works too.
@@ -355,9 +360,11 @@ To let the player use other words for the same action, list them with `/`:
 
 ```
 action: put/fit/hang crank on/over post
+action: put out/blow out/douse lantern
 ```
 
-Now `fit crank over post` and `hang crank on post` work as well.
+Now `fit crank over post` and `hang crank on post` work as well, and so do
+`blow out lantern` and `douse lantern`.
 
 #### What `if` and `then` can say
 
@@ -373,7 +380,8 @@ Now `fit crank over post` and `hang crank on post` work as well.
 
 `raised` in `gate is raised` is a word you make up. Lantern doesn't know
 what it means; it only remembers that an action has said it of the gate, so
-that `if` lines can ask. You can say such a word of a room, an object or a
+that `if` lines can ask. The one word it does know is `lit`, which makes a
+thing give light, as described under [Dark rooms](#dark-rooms). You can say such a word of a room, an object or a
 piece of scenery, and say as many different words of it as you like.
 Nothing is so when the game starts. You can write `are` for `is` where it
 reads better, as in `beans are watered`.
@@ -520,6 +528,90 @@ the plain exit when none of them is.
 When an action lists both `push` and `open` among its verbs, as this one
 does, the player can also type `push grating open` or `push open grating`.
 
+#### Dark rooms
+
+A room with a `dark` line is dark. Without a light the player can't see
+the room, the things in it or its exits, and reads the `dark` text in
+place of all of them:
+
+```
+room: pit
+name: Wheel Pit
+desc: Green walls drop to black water under the great wheel.
+dark: It is black dark. Water drips somewhere close by.
+up: yard
+east: tunnel
+```
+
+The player can see in a dark room while something that `is lit` is in the
+room or in their hands. So a lantern needs an action to light it, and
+another to put it out:
+
+```
+object: lantern
+name: a storm lantern
+desc: A tin storm lantern. It is not lit.
+desc if lantern is lit: The storm lantern burns with a steady flame.
+
+action: light lantern
+if: lantern is lit
+text: It is burning already.
+
+action: light lantern
+text: You strike a match and the wick catches.
+then: lantern is lit
+
+action: put out/blow out/douse lantern
+if: lantern is not lit
+text: It isn't lit.
+
+action: put out/blow out/douse lantern
+text: You turn down the wick and the flame dies.
+then: lantern is not lit
+```
+
+```
+> down
+It is black dark. Water drips somewhere close by.
+
+> light lantern
+You strike a match and the wick catches.
+
+Wheel Pit
+Green walls drop to black water under the great wheel.
+
+Exits: east and up.
+
+> put out lantern
+You turn down the wick and the flame dies.
+
+It is black dark. Water drips somewhere close by.
+```
+
+When a command brings light to the room the player is in, or takes it
+away, the room is shown again, as it is here.
+
+In the dark:
+
+- The player can still walk. The exits work, and `no` lines still answer,
+  but the exits aren't listed.
+- The player can use what they are carrying, so the lantern can be lit in
+  the dark.
+- Anything else in the room is out of reach. On trying to examine, take or
+  use it, the player reads "It is too dark to see."
+- The one thing the player can do with something in the room is pick up
+  again what they once carried and have put down there. So a player who
+  drops the lantern unlit, or puts it out on the floor, can find it again
+  by `take lantern` and is not stuck.
+
+A lit thing lights the room it is lying in as well as the one the player
+carries it into, and it goes on burning when it is put down. A room can be
+lit too: `then: tunnel is lit` lights the room `tunnel` whatever the player
+is carrying, until an action says `tunnel is not lit`.
+
+A `dark:` line with nothing after it gives the room the text "It is pitch
+dark. You can't see a thing."
+
 #### Things that appear and disappear
 
 An object or a piece of scenery with `in: nowhere` is not in the game when
@@ -543,6 +635,6 @@ then: sack is nowhere
 If the story file has mistakes, such as an exit to a room that doesn't
 exist, lantern lists them with their line numbers and doesn't start the
 game. Among the mistakes it catches in actions are an id that nothing has,
-an `if` that asks about something no action's `then` ever makes so, and an
+an `if` that asks about something no action's `then` ever makes so, an
 action that can never happen because an earlier one for the same command
-has no `if` lines.
+has no `if` lines, and a dark room in a story where nothing is ever `lit`.

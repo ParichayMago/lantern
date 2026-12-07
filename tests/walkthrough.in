@@ -8,6 +8,8 @@ drop stove
 take all
 take lamp
 x lantern
+light lamp
+x lamp
 n
 n
 go north
@@ -61,6 +63,18 @@ water the beans with the can
 x beans
 x can
 water beans with can
+s
+blow out the lamp
+put lamp out
+down
+look
+x shelves
+take key
+up
+light
+light lantern
+d
+put out lamp
 xyzzy
 
 help

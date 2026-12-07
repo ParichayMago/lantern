@@ -168,3 +168,20 @@ up if crank is in inventory:
 
 scenery: weed
 down if gate is raised: mill
+
+# Mistakes in dark rooms and in verbs of two words.
+
+room: vault
+name: Vault
+dark: Black.
+dark: Blacker.
+
+object: torch
+dark: Dim.
+
+action: put down torch
+action: take off torch
+action: blow out the torch
+action: put out/ torch
+action: blow right out torch
+action: wave torch at/the weed

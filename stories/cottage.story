@@ -44,6 +44,33 @@ words: lantern
 untouched: A brass lamp stands on the windowsill.
 desc: An old brass lamp with a glass chimney. It is dented, but somebody
   polishes it often.
+desc if lamp is lit: An old brass lamp with a glass chimney, burning with
+  a steady yellow flame.
+
+# A thing gives light while it "is lit". "lit" is the one word of this
+# kind that lantern knows the meaning of: the cellar below is dark, and
+# the player can only see there with something lit in the room or in
+# their hands.
+#
+# A verb can be two words, like "put out". The player can type the second
+# word before the thing or after it: "put out lamp" or "put lamp out".
+
+action: light lamp
+if: lamp is lit
+text: The lamp is burning already.
+
+action: light lamp
+text: You turn up the wick and put a match to it. The flame steadies
+  behind the glass.
+then: lamp is lit
+
+action: put out/blow out/douse lamp
+if: lamp is not lit
+text: The lamp isn't lit.
+
+action: put out/blow out/douse lamp
+text: You turn down the wick until the flame goes out.
+then: lamp is not lit
 
 # Scenery is something a room's description mentions that the player may
 # want to look at. It is written like an object, but it can't be picked up
@@ -59,10 +86,15 @@ name: the hook
 desc: A brass cup hook screwed into the door frame.
 
 
+# "dark:" makes a room dark, and is what the player reads there without
+# a light, in place of everything else about the room.
+
 room: cellar
 name: Cellar
 desc: A cool, low cellar that smells of apples and damp stone. Empty
   shelves line the walls. Steps lead back up to the kitchen.
+dark: It is too dark to see anything. The air is cool, and smells of
+  apples and damp stone.
 up: kitchen
 
 object: key

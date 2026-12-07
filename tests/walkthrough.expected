@@ -42,6 +42,11 @@ Exits: north and down.
 > An old brass lamp with a glass chimney. It is dented, but somebody polishes
 it often.
 
+> You turn up the wick and put a match to it. The flame steadies behind the
+glass.
+
+> An old brass lamp with a glass chimney, burning with a steady yellow flame.
+
 > Garden
 A small walled garden, more beans than flowers. The kitchen door is to the
 south, and a tarred shed leans against the east wall.
@@ -207,6 +212,52 @@ wet.
 > A dented zinc watering can, empty now.
 
 > The soil is wet through already.
+
+> Kitchen
+A warm kitchen with a flagstone floor and a black iron stove. A door leads
+north into the garden, with a hook beside it for keys, and worn steps go
+down to the cellar.
+
+On the hook is a brass key.
+Exits: north and down.
+
+> You turn down the wick until the flame goes out.
+
+> The lamp isn't lit.
+
+> It is too dark to see anything. The air is cool, and smells of apples and
+damp stone.
+
+> It is too dark to see anything. The air is cool, and smells of apples and
+damp stone.
+
+> It is too dark to see.
+
+> It is too dark to see.
+
+> Kitchen
+A warm kitchen with a flagstone floor and a black iron stove. A door leads
+north into the garden, with a hook beside it for keys, and worn steps go
+down to the cellar.
+
+On the hook is a brass key.
+Exits: north and down.
+
+> Light what?
+
+> You turn up the wick and put a match to it. The flame steadies behind the
+glass.
+
+> Cellar
+A cool, low cellar that smells of apples and damp stone. Empty shelves line
+the walls. Steps lead back up to the kitchen.
+
+Exits: up.
+
+> You turn down the wick until the flame goes out.
+
+It is too dark to see anything. The air is cool, and smells of apples and
+damp stone.
 
 > I don't understand that. Type "help" to see what you can do.
 

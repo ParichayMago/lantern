@@ -24,6 +24,7 @@
 #define MAX_WORDS 16 /* most words the player may type in one command */
 #define CARRIED (-1) /* an object's room when the player is holding it */
 #define NOWHERE (-2) /* an object's room when it is not in the game */
+#define LIGHT "lit"  /* a thing the story says this word of gives light */
 
 enum { DIR_COUNT = 10 };
 
@@ -76,6 +77,8 @@ typedef struct {
 typedef struct {
     char *id, *name, *desc;
     int line;
+    char *dark; /* what to print when the room is dark; NULL if it never is */
+    int dark_line;
     Variant *variants;
     int variant_count;
     Exit exits[DIR_COUNT];
@@ -86,7 +89,7 @@ typedef struct {
     int line;
     char *words;  /* extra words the player may call it by, or NULL */
     char *untouched; /* how it appears in its room until taken, or NULL */
-    bool moved;      /* the player has picked it up at some time */
+    bool moved;      /* the player has carried it at some time */
     bool scenery; /* part of its room: can be examined but not taken */
     char *where;  /* "in:" value: a room id, "inventory", "nowhere"; or NULL */
     int home;     /* index of the room above it in the story file, or -1 */
@@ -101,8 +104,9 @@ typedef struct {
 /* A word the story makes up for a room or a thing, as in "gate is raised". */
 typedef struct {
     char *subject, *word;
-    bool on;   /* it is true now */
-    bool made; /* some action's "then:" line makes it true */
+    int room, thing; /* the room and the thing with that id, -1 if none */
+    bool on;         /* it is true now */
+    bool made;       /* some action's "then:" line makes it true */
 } Fact;
 
 /*
@@ -112,7 +116,7 @@ typedef struct {
 typedef struct {
     char *command; /* as written after "action:" */
     int line;
-    char **verbs; /* the verbs the player may use for it */
+    char **verbs; /* the verbs the player may use for it: "turn", "put out" */
     int verb_count;
     unsigned preps;  /* the joining words allowed, one bit each; 0 if none */
     char *ids[2];    /* ids of the thing or two things it is done to */
@@ -310,7 +314,7 @@ static int find_object_id(const char *id)
 typedef enum {
     K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_SCENERY, K_NAME,
     K_DESC, K_WORDS, K_UNTOUCHED, K_IN, K_ACTION, K_IF, K_THEN, K_TEXT,
-    K_EXIT, K_NO_EXIT
+    K_DARK, K_EXIT, K_NO_EXIT
 } Key;
 
 typedef struct {
@@ -342,7 +346,8 @@ static void story_error(Parser *p, int line, const char *format, ...)
 /* The keys other than exits, in the order of the Key values. */
 static const char *const key_names[] = {
     "", "title", "intro", "start", "room", "object", "scenery", "name",
-    "desc", "words", "untouched", "in", "action", "if", "then", "text"
+    "desc", "words", "untouched", "in", "action", "if", "then", "text",
+    "dark"
 };
 
 static Key classify_key(const char *key, int *dir)
@@ -514,72 +519,10 @@ static void add_object(Parser *p, const char *id, bool scenery)
     p->block = IN_OBJECT;
 }
 
-static bool is_command_word(const char *word);
-
-/*
- * Splits "turn/wind" into its words, in place, and lists them in *list.
- * Returns how many there are, or 0 if one of them is empty.
- */
-static int split_alternatives(char *text, char ***list)
-{
-    int count = 0;
-    char *slash;
-
-    *list = NULL;
-    for (;;) {
-        slash = strchr(text, '/');
-        if (slash)
-            *slash = '\0';
-        if (!*text) {
-            free(*list);
-            *list = NULL;
-            return 0;
-        }
-        *list = xrealloc(*list, ((size_t)count + 1) * sizeof **list);
-        (*list)[count++] = text;
-        if (!slash)
-            return count;
-        text = slash + 1;
-    }
-}
-
-/* True if the word can be an action's verb. Explains why if it can't. */
-static bool check_verb(Parser *p, const char *verb)
-{
-    const char *c;
-
-    for (c = verb; *c; c++)
-        if (!is_word_char(*c)) {
-            story_error(p, p->line, "\"%s\" cannot be an action's verb; a "
-                        "verb is a single word, such as \"turn\"", verb);
-            return false;
-        }
-    if (is_command_word(verb) || find_direction(verb, true) >= 0) {
-        story_error(p, p->line, "an action cannot use the verb \"%s\", "
-                    "because that is a command lantern already carries out "
-                    "itself", verb);
-        return false;
-    }
-    if (find_preposition(verb) >= 0 || is_article(verb, strlen(verb))) {
-        story_error(p, p->line, "\"%s\" cannot be an action's verb; start "
-                    "the action with what the player does, as in \"turn "
-                    "crank\"", verb);
-        return false;
-    }
-    return true;
-}
-
-/*
- * Starts an action from the text after "action:", which is a verb and the
- * id of a thing, as in "turn crank", or a verb and two ids with a joining
- * word between them, as in "put crank on post". The verb and the joining
- * word may each give several choices, as in "put/fit crank on/over post".
- */
+/* Starts an action. Its "action:" line is made sense of by parse_action. */
 static void add_action(Parser *p, const char *value)
 {
     StoryAction *action;
-    char *parts[5], *text, *c, **preps = NULL;
-    int count = 0, i, prep, errors = p->errors;
 
     story.actions = xrealloc(
         story.actions,
@@ -590,58 +533,6 @@ static void add_action(Parser *p, const char *value)
     action->line = p->line;
     action->things[0] = action->things[1] = -1;
     p->block = IN_ACTION;
-
-    text = copy_string(value);
-    for (c = strtok(text, " \t"); c && count < 5; c = strtok(NULL, " \t"))
-        parts[count++] = c;
-    if (count != 2 && count != 4) {
-        story_error(p, p->line, "an action is a verb and the id of a thing, "
-                    "as in \"turn crank\", or a verb and two things with a "
-                    "word such as \"on\" between them, as in \"put crank on "
-                    "post\"; this one is \"%s\"", value);
-        action->faulty = true;
-        free(text);
-        return;
-    }
-
-    for (c = parts[0]; *c; c++)
-        *c = (char)tolower((unsigned char)*c);
-    action->verb_count = split_alternatives(parts[0], &action->verbs);
-    if (action->verb_count == 0)
-        story_error(p, p->line, "\"%s\" has a \"/\" with no verb beside it",
-                    parts[0]);
-    for (i = 0; i < action->verb_count; i++) {
-        if (!check_verb(p, action->verbs[i])) {
-            action->verb_count = 0;
-            break;
-        }
-        action->verbs[i] = copy_string(action->verbs[i]);
-    }
-    action->ids[0] = copy_string(parts[1]);
-
-    if (count == 4) {
-        for (c = parts[2]; *c; c++)
-            *c = (char)tolower((unsigned char)*c);
-        count = split_alternatives(parts[2], &preps);
-        if (count == 0)
-            story_error(p, p->line, "\"%s\" has a \"/\" with no word beside "
-                        "it", parts[2]);
-        for (i = 0; i < count; i++) {
-            prep = find_preposition(preps[i]);
-            if (prep >= 0)
-                action->preps |= 1u << prep;
-            else
-                story_error(p, p->line, "\"%s\" is not a word lantern knows "
-                            "for joining two things; use one such as \"on\", "
-                            "\"in\", \"with\", \"to\", \"at\", \"from\", "
-                            "\"under\", \"over\", \"through\" or \"behind\"",
-                            preps[i]);
-        }
-        free(preps);
-        action->ids[1] = copy_string(parts[3]);
-    }
-    action->faulty = p->errors > errors;
-    free(text);
 }
 
 /* Adds an "if:" or "then:" line to a list, to be made sense of later. */
@@ -707,7 +598,8 @@ static void parse_entry(Parser *p, const char *key, const char *when,
     Variant *variant = NULL;
     bool is_text = kind == K_TITLE || kind == K_INTRO || kind == K_NAME ||
                    kind == K_DESC || kind == K_WORDS ||
-                   kind == K_UNTOUCHED || kind == K_TEXT || kind == K_NO_EXIT;
+                   kind == K_UNTOUCHED || kind == K_TEXT || kind == K_DARK ||
+                   kind == K_NO_EXIT;
 
     if (kind == K_UNKNOWN && when) {
         story_error(p, p->line, "unknown key \"%s if%s%s\"", key,
@@ -835,6 +727,16 @@ static void parse_entry(Parser *p, const char *key, const char *when,
                         "an action happens, so it must come after an "
                         "\"action:\" line");
         break;
+    case K_DARK:
+        if (room) {
+            start_text(p, &room->dark, kind, value);
+            room->dark_line = p->line;
+        } else {
+            story_error(p, p->line, "\"dark:\" makes a room dark, so it must "
+                        "come among a room's own lines, after \"room:\" and "
+                        "above the things in the room");
+        }
+        break;
     case K_EXIT:
         if (!room) {
             misplaced_exit(p, key, object);
@@ -889,6 +791,8 @@ static int find_fact(const char *subject, const char *word)
     memset(fact, 0, sizeof *fact);
     fact->subject = copy_string(subject);
     fact->word = copy_string(word);
+    fact->room = find_room(subject);
+    fact->thing = find_object_id(subject);
     return story.fact_count++;
 }
 
@@ -1013,11 +917,207 @@ static bool has_all(char **list, int count, char **wanted, int wanted_count)
     return true;
 }
 
+static bool is_command_word(const char *word);
+
+/*
+ * True if the text can be one of an action's verbs: one word such as
+ * "turn", or two such as "put out". Explains why if it can't.
+ */
+static bool check_verb(Parser *p, int line, const char *verb)
+{
+    const char *second = strchr(verb, ' '), *c;
+    char *first = copy_string(verb);
+    bool ok = false;
+
+    first[strcspn(first, " ")] = '\0';
+    for (c = verb; *c && (is_word_char(*c) || c == second); c++)
+        ;
+    if (*c)
+        story_error(p, line, "\"%s\" cannot be an action's verb; a verb is "
+                    "one word, such as \"turn\", or two, such as \"put "
+                    "out\"", verb);
+    else if (is_command_word(first) || find_direction(first, true) >= 0 ||
+             strcmp(verb, "put down") == 0)
+        story_error(p, line, "an action cannot use the verb \"%s\", "
+                    "because \"%s\" is a command lantern already carries out "
+                    "itself", verb, strcmp(verb, "put down") ? first : verb);
+    else if (find_preposition(first) >= 0 || is_article(first, strlen(first)))
+        story_error(p, line, "\"%s\" cannot be an action's verb; start the "
+                    "action with what the player does, as in \"turn crank\"",
+                    verb);
+    else
+        ok = true;
+    free(first);
+    return ok;
+}
+
+/*
+ * Lists in *list the verbs written in the first `count` words of an
+ * "action:" line, as in "put out/douse": the choices are separated by "/"
+ * and each is one or two words. Returns how many there are, or 0 if they
+ * are not written that way, having explained why if `p` is not NULL.
+ */
+static int split_verbs(Parser *p, const StoryAction *action, char **parts,
+                       int count, char ***list)
+{
+    char *joined, *verb, *c, *slash;
+    size_t size = 1;
+    int i, n = 0, words, line = action->line;
+    bool ok = true;
+
+    for (i = 0; i < count; i++)
+        size += strlen(parts[i]) + 1;
+    joined = xrealloc(NULL, size);
+    joined[0] = '\0';
+    for (i = 0; i < count; i++)
+        sprintf(joined + strlen(joined), "%s ", parts[i]);
+    for (c = joined; *c; c++)
+        *c = (char)tolower((unsigned char)*c);
+
+    *list = NULL;
+    for (slash = joined - 1; slash && ok;) {
+        verb = slash + 1;
+        slash = strchr(verb, '/');
+        if (slash)
+            *slash = '\0';
+        verb = trim(verb);
+        words = *verb != '\0';
+        for (c = verb; *c; c++)
+            if (isspace((unsigned char)*c)) {
+                /* Leave one space between the two words. */
+                memmove(c + 1, trim(c), strlen(trim(c)) + 1);
+                *c = ' ';
+                words++;
+            }
+        if (words == 0 && p)
+            story_error(p, line, "action \"%s\" has a \"/\" with no verb "
+                        "beside it", action->command);
+        else if (words > 2 && p)
+            story_error(p, line, "\"%s\" cannot be an action's verb; a verb "
+                        "is one word, such as \"turn\", or two, such as "
+                        "\"put out\"", verb);
+        ok = words == 1 || words == 2;
+        if (ok && p)
+            ok = check_verb(p, line, verb);
+        if (ok) {
+            *list = xrealloc(*list, ((size_t)n + 1) * sizeof **list);
+            (*list)[n++] = copy_string(verb);
+        }
+    }
+    free(joined);
+    if (!ok) {
+        while (n > 0)
+            free((*list)[--n]);
+        free(*list);
+        *list = NULL;
+    }
+    return n;
+}
+
+/*
+ * The joining words written in one word of an "action:" line, as in
+ * "on/over": one bit for each row of prepositions. Returns 0 if any of
+ * them is not a joining word, having explained that if `p` is not NULL.
+ */
+static unsigned joining_words(Parser *p, int line, const char *part)
+{
+    char *text = copy_string(part), *word, *slash, *c;
+    unsigned rows = 0;
+    bool ok = true;
+    int row;
+
+    for (c = text; *c; c++)
+        *c = (char)tolower((unsigned char)*c);
+    for (slash = text - 1; slash;) {
+        word = slash + 1;
+        slash = strchr(word, '/');
+        if (slash)
+            *slash = '\0';
+        row = find_preposition(word);
+        if (row >= 0)
+            rows |= 1u << row;
+        else if (p && !*word)
+            story_error(p, line, "\"%s\" has a \"/\" with no word beside "
+                        "it", part);
+        else if (p)
+            story_error(p, line, "\"%s\" is not a word lantern knows for "
+                        "joining two things; use one such as \"on\", \"in\", "
+                        "\"with\", \"to\", \"at\", \"from\", \"under\", "
+                        "\"over\", \"through\" or \"behind\"", word);
+        ok = ok && row >= 0;
+    }
+    free(text);
+    return ok ? rows : 0;
+}
+
+/*
+ * Makes sense of an "action:" line, which is a verb and the id of a thing,
+ * as in "turn crank", or a verb and two ids with a joining word between
+ * them, as in "put crank on post". The verb and the joining word may each
+ * give several choices, as in "put out/douse lantern". This waits until
+ * the whole file has been read, because whether "turn off lamp" has a
+ * joining word in it depends on whether "turn" is the id of a thing.
+ */
+static void parse_action(Parser *p, StoryAction *action)
+{
+    enum { MAX_PARTS = 24 };
+    char *text = copy_string(action->command), *parts[MAX_PARTS], *c;
+    char **verbs;
+    int count = 0, errors = p->errors, n, i;
+    bool two = false, one = false;
+
+    for (c = strtok(text, " \t"); c && count < MAX_PARTS;
+         c = strtok(NULL, " \t")) {
+        if (is_article(c, strlen(c))) {
+            story_error(p, action->line, "action \"%s\": leave out \"%s\"; "
+                        "an action names a thing by its id alone, as in "
+                        "\"turn crank\"", action->command, c);
+            action->faulty = true;
+            free(text);
+            return;
+        }
+        parts[count++] = c;
+    }
+
+    /* It names two things if it can't be read as naming only one. */
+    if (count >= 2) {
+        n = split_verbs(NULL, action, parts, count - 1, &verbs);
+        one = n > 0;
+        for (i = 0; i < n; i++)
+            free(verbs[i]);
+        free(verbs);
+    }
+    if (count >= 4 && (!one || (find_object_id(parts[count - 3]) >= 0 &&
+                                joining_words(NULL, 0, parts[count - 2]))))
+        two = true;
+
+    if (two) {
+        action->verb_count =
+            split_verbs(p, action, parts, count - 3, &action->verbs);
+        action->ids[0] = copy_string(parts[count - 3]);
+        action->preps = joining_words(p, action->line, parts[count - 2]);
+        action->ids[1] = copy_string(parts[count - 1]);
+    } else if (count >= 2 && c == NULL) {
+        action->verb_count =
+            split_verbs(p, action, parts, count - 1, &action->verbs);
+        action->ids[0] = copy_string(parts[count - 1]);
+    }
+    if (count < 2 || c != NULL || (action->verb_count == 0 &&
+                                   p->errors == errors))
+        story_error(p, action->line, "an action is a verb and the id of a "
+                    "thing, as in \"turn crank\", or a verb and two things "
+                    "with a word such as \"on\" between them, as in \"put "
+                    "crank on post\"; this one is \"%s\"", action->command);
+    action->faulty = p->errors > errors;
+    free(text);
+}
+
 static void resolve_action(Parser *p, StoryAction *action)
 {
     const StoryAction *other;
     int i;
 
+    parse_action(p, action);
     for (i = 0; i < action->need_count; i++)
         if (!resolve_statement(p, &action->needs[i], "if", false))
             action->needs[i].line = 0;
@@ -1190,6 +1290,7 @@ static void resolve_story(Parser *p)
                         "be printed", object->id);
         } else {
             object->room = CARRIED;
+            object->moved = true;
         }
         resolve_variants(p, object->variants, object->variant_count,
                          "desc if");
@@ -1197,6 +1298,16 @@ static void resolve_story(Parser *p)
     for (i = 0; i < story.action_count; i++)
         resolve_action(p, &story.actions[i]);
     check_tests(p);
+    for (j = 0; j < story.fact_count; j++)
+        if (story.facts[j].made && strcmp(story.facts[j].word, LIGHT) == 0)
+            break;
+    for (i = 0; i < story.room_count && j == story.fact_count; i++)
+        if (story.rooms[i].dark)
+            story_error(p, story.rooms[i].dark_line, "room \"%s\" is dark, "
+                        "but nothing could ever light it: no action has a "
+                        "\"then:\" line that makes something \"" LIGHT
+                        "\", such as \"then: lantern is " LIGHT "\"",
+                        story.rooms[i].id);
     here = 0;
     if (story.start) {
         here = find_room(story.start);
@@ -1401,11 +1512,53 @@ enum {
     SCENERY = 2, /* part of the current room */
     HELD = 4,    /* carried by the player */
     RESTING = 8, /* on or in a piece of scenery in the current room */
-    REACH = LOOSE | SCENERY | HELD | RESTING /* anywhere the player can see */
+    REACH = LOOSE | SCENERY | HELD | RESTING, /* anywhere the player can see */
+    FELT = 16 /* also what the player can find again in the dark, by feel */
 };
+
+/* Where an object is. One resting on scenery is where the scenery is. */
+static int place_of(const Object *object)
+{
+    return object->holder >= 0 ? story.objects[object->holder].room
+                               : object->room;
+}
+
+/*
+ * True if the player can't see: the room is dark and nothing lit is in it
+ * or in the player's hands. A room or a thing is lit while the story's
+ * actions have said so, as in "then: lantern is lit".
+ */
+static bool in_the_dark(void)
+{
+    int i, place;
+
+    if (!story.rooms[here].dark)
+        return false;
+    for (i = 0; i < story.fact_count; i++) {
+        const Fact *fact = &story.facts[i];
+
+        if (!fact->on || strcmp(fact->word, LIGHT) != 0)
+            continue;
+        if (fact->room == here)
+            return false;
+        if (fact->thing >= 0) {
+            place = place_of(&story.objects[fact->thing]);
+            if (place == here || place == CARRIED)
+                return false;
+        }
+    }
+    return true;
+}
 
 static bool in_scope(const Object *object, int scope)
 {
+    /*
+     * In the dark the player has only what they are carrying, but can pick
+     * up again by feel a thing they have carried and put down there.
+     */
+    if (object->room != CARRIED && in_the_dark())
+        return (scope & FELT) != 0 && object->moved && !object->scenery &&
+               place_of(object) == here;
     if (object->holder >= 0)
         return story.objects[object->holder].room == here &&
                (scope & RESTING) != 0;
@@ -1558,13 +1711,6 @@ static bool answer(char **words, int count, int choices)
     return found > 0;
 }
 
-/* Where an object is. One resting on scenery is where the scenery is. */
-static int place_of(const Object *object)
-{
-    return object->holder >= 0 ? story.objects[object->holder].room
-                               : object->room;
-}
-
 /* True if what a statement says is so at the moment. */
 static bool holds(const Statement *s)
 {
@@ -1663,6 +1809,11 @@ static void look(void)
     char *list;
     int d, i, found, count = 0;
 
+    if (in_the_dark()) {
+        say("%s", *room->dark ? room->dark
+                              : "It is pitch dark. You can't see a thing.");
+        return;
+    }
     say("%s", room->name);
     desc = current_desc(room->desc, room->variants, room->variant_count);
     if (desc && *desc)
@@ -1715,6 +1866,12 @@ static void go(int dir)
     look();
 }
 
+/* Tells the player that what they named isn't to be seen. */
+static void cant_see(void)
+{
+    say(in_the_dark() ? "It is too dark to see." : "You can't see that here.");
+}
+
 static void examine_object(int i)
 {
     const Object *object = &story.objects[i];
@@ -1750,7 +1907,7 @@ static void examine(char **words, int count)
     }
     i = pick_object(words, count, REACH, examine_object);
     if (i == NOTHING)
-        say("You can't see that here.");
+        cant_see();
     else if (i != UNCLEAR)
         examine_object(i);
 }
@@ -1772,7 +1929,7 @@ static void inventory(void)
 /* Takes things from the room, or drops things into it. */
 static void take_or_drop(char **words, int count, bool taking)
 {
-    int from = taking ? LOOSE | RESTING : HELD;
+    int from = taking ? LOOSE | RESTING | FELT : HELD;
     int to = taking ? CARRIED : here;
     Action *action = taking ? take_object : drop_object;
     int i, n;
@@ -1785,7 +1942,9 @@ static void take_or_drop(char **words, int count, bool taking)
     if (count == 1 && (strcmp(words[0], "all") == 0 ||
                        strcmp(words[0], "everything") == 0)) {
         n = objects_in(from);
-        if (n == 0)
+        if (n == 0 && taking && in_the_dark())
+            say("It is too dark to see what there is to take.");
+        else if (n == 0)
             say(taking ? "There is nothing here to take."
                        : "You are carrying nothing.");
         for (i = 0; i < n; i++) {
@@ -1805,7 +1964,7 @@ static void take_or_drop(char **words, int count, bool taking)
         else if (find_objects(words, count, SCENERY))
             say("You can't take that.");
         else
-            say("You can't see that here.");
+            cant_see();
         return;
     }
     if (i == NOTHING) {
@@ -1824,21 +1983,37 @@ static void take_or_drop(char **words, int count, bool taking)
  */
 static void take_from(char **words, int count, char **holder, int holder_count)
 {
-    int found = find_objects(words, count, RESTING), i, on, n = 0;
+    int found = find_objects(words, count, RESTING | FELT), i, on, n = 0;
 
     for (i = 0; i < found; i++) {
         on = story.objects[matches[i]].holder;
-        if (describes(holder, holder_count, &story.objects[on]))
+        if (on >= 0 && describes(holder, holder_count, &story.objects[on]))
             matches[n++] = matches[i];
     }
     i = pick_match(n, take_object);
-    if (i == NOTHING)
+    if (i == NOTHING && in_the_dark())
+        cant_see();
+    else if (i == NOTHING)
         say("You can't see that there.");
     else if (i != UNCLEAR)
         take_object(i);
 }
 
 /* ------------------------------------------- the commands a story adds */
+
+/*
+ * Removes a particle such as the "up" of "pick up lamp" or "pick lamp up".
+ * Returns false if it isn't there.
+ */
+static bool remove_particle(char **words, int *count, const char *particle)
+{
+    if (*count > 0 && strcmp(words[0], particle) == 0)
+        memmove(words, words + 1, (size_t)(*count - 1) * sizeof *words);
+    else if (*count == 0 || strcmp(words[*count - 1], particle) != 0)
+        return false;
+    (*count)--;
+    return true;
+}
 
 /*
  * The story command being carried out: the verb and the joining word as
@@ -1866,15 +2041,48 @@ static bool has_verb(const StoryAction *action, const char *verb)
 }
 
 /* True if some action has the verb, and also the second verb if not NULL. */
-static bool is_story_verb(const char *word, const char *also)
+static bool is_story_verb(const char *verb, const char *also)
 {
     int i;
 
     for (i = 0; i < story.action_count; i++)
-        if (has_verb(&story.actions[i], word) &&
+        if (has_verb(&story.actions[i], verb) &&
             (!also || has_verb(&story.actions[i], also)))
             return true;
     return false;
+}
+
+/*
+ * Finds a verb of the story's actions that starts with the word. If
+ * `after` is not NULL the verb must have a second word, and *after is set
+ * to it; verbs before `from` in the story are passed over. Returns NULL if
+ * there is none.
+ */
+static const char *find_story_verb(const char *word, const char **after,
+                                   const char *from)
+{
+    size_t len = strlen(word);
+    bool passed = from == NULL;
+    int i, j;
+
+    for (i = 0; i < story.action_count; i++)
+        for (j = 0; j < story.actions[i].verb_count; j++) {
+            const char *verb = story.actions[i].verbs[j];
+
+            if (!passed) {
+                passed = verb == from;
+                continue;
+            }
+            if (strncmp(verb, word, len) != 0)
+                continue;
+            if (!after && (verb[len] == '\0' || verb[len] == ' '))
+                return verb;
+            if (after && verb[len] == ' ') {
+                *after = verb + len + 1;
+                return verb;
+            }
+        }
+    return NULL;
 }
 
 /*
@@ -1978,7 +2186,7 @@ static void first_chosen(int i)
     }
     i = pick_object(command.second, command.second_count, REACH, perform);
     if (i == NOTHING)
-        say("You can't see that here.");
+        cant_see();
     else if (i != UNCLEAR)
         perform(i);
 }
@@ -1994,11 +2202,23 @@ static void not_understood(void)
  */
 static void story_command(char **words, int count)
 {
-    const char *also = NULL;
-    int i, split = 0;
+    const char *verb = NULL, *particle, *also = NULL;
+    int i, split = 0, n = count - 1;
 
+    /*
+     * A verb of two words has its second word straight after the first or
+     * at the end: "put out lantern", "put lantern out". The word is left
+     * alone if it is part of a name: "the out tray".
+     */
+    if (n > 0 && find_objects(words + 1, n, REACH) == 0)
+        while ((verb = find_story_verb(words[0], &particle, verb)) != NULL)
+            if (remove_particle(words + 1, &n, particle))
+                break;
+    if (!verb)
+        verb = words[0];
+    count = n + 1;
     if (count == 1) {
-        say("%c%s what?", toupper((unsigned char)words[0][0]), words[0] + 1);
+        say("%c%s what?", toupper((unsigned char)verb[0]), verb + 1);
         return;
     }
     /*
@@ -2006,9 +2226,9 @@ static void story_command(char **words, int count)
      * verbs at once, unless the second is part of a name: "the open door".
      */
     if (count > 2 && find_objects(words + 1, count - 1, REACH) == 0) {
-        if (is_story_verb(words[0], words[count - 1])) {
+        if (is_story_verb(verb, words[count - 1])) {
             also = words[--count];
-        } else if (is_story_verb(words[0], words[1])) {
+        } else if (is_story_verb(verb, words[1])) {
             also = words[1];
             count--;
             memmove(words + 1, words + 2,
@@ -2026,7 +2246,7 @@ static void story_command(char **words, int count)
     }
 
     free(command.verb);
-    command.verb = copy_string(words[0]);
+    command.verb = copy_string(verb);
     free(command.also);
     command.also = also ? copy_string(also) : NULL;
     free(command.prep);
@@ -2041,7 +2261,7 @@ static void story_command(char **words, int count)
     i = pick_object(words + 1, (split ? split : count) - 1, REACH,
                     first_chosen);
     if (i == NOTHING)
-        say("You can't see that here.");
+        cant_see();
     else if (i != UNCLEAR)
         first_chosen(i);
 }
@@ -2091,20 +2311,6 @@ static int split_words(char *line, char **words)
     }
 }
 
-/*
- * Removes a particle such as the "up" of "pick up lamp" or "pick lamp up".
- * Returns false if it isn't there.
- */
-static bool remove_particle(char **words, int *count, const char *particle)
-{
-    if (*count > 0 && strcmp(words[0], particle) == 0)
-        memmove(words, words + 1, (size_t)(*count - 1) * sizeof *words);
-    else if (*count == 0 || strcmp(words[*count - 1], particle) != 0)
-        return false;
-    (*count)--;
-    return true;
-}
-
 typedef enum {
     V_UNKNOWN, V_GO, V_LOOK, V_EXAMINE, V_TAKE, V_DROP, V_PICK, V_PUT,
     V_INVENTORY, V_HELP, V_QUIT
@@ -2146,7 +2352,7 @@ static bool is_command_word(const char *word)
 }
 
 /* Carries out one line typed by the player. Returns false to stop playing. */
-static bool obey(char *line)
+static bool carry_out(char *line)
 {
     char *words[MAX_WORDS], **rest = words + 1;
     int count = split_words(line, words), n = count - 1, dir, i;
@@ -2176,7 +2382,7 @@ static bool obey(char *line)
         verb = remove_particle(rest, &n, "up") ? V_TAKE : V_UNKNOWN;
     else if (verb == V_PUT)
         verb = remove_particle(rest, &n, "down") ? V_DROP : V_UNKNOWN;
-    if (verb == V_UNKNOWN && is_story_verb(words[0], NULL)) {
+    if (verb == V_UNKNOWN && find_story_verb(words[0], NULL, NULL)) {
         story_command(words, count);
         return true;
     }
@@ -2228,6 +2434,25 @@ static bool obey(char *line)
     default:
         not_understood();
         break;
+    }
+    return true;
+}
+
+/*
+ * Carries out one line typed by the player, then shows the room again if
+ * the line turned its darkness to light or its light to darkness. Returns
+ * false to stop playing.
+ */
+static bool obey(char *line)
+{
+    int room = here;
+    bool dark = in_the_dark();
+
+    if (!carry_out(line))
+        return false;
+    if (here == room && in_the_dark() != dark) {
+        putchar('\n');
+        look();
     }
     return true;
 }
