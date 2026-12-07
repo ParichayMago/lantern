@@ -1,8 +1,9 @@
 # lantern
 
 A small engine for old-style text adventures, the kind where you type
-`go north` or `take lamp`. You describe rooms, exits and objects in a plain
-text story file, and lantern lets you play it in the terminal.
+`go north` or `take lamp`. You describe rooms, exits, objects and what the
+player can do with them in a plain text story file, and lantern lets you
+play it in the terminal.
 
 ## Building and playing
 
@@ -27,9 +28,10 @@ skipped without it.
 | `north`, `south`, `east`, `west`, `up`, `down`, `northeast`, `northwest`, `southeast`, `southwest` | Walk that way. `go north` and the short forms `n`, `s`, `e`, `w`, `u`, `d`, `ne`, `nw`, `se`, `sw` work too. |
 | `look` or `l` | Describe the room again. |
 | `examine lamp`, `x lamp`, `look at lamp` | Look closely at something in the room or in your hands. |
-| `take lamp`, `get lamp`, `pick up lamp` | Pick something up. `take all` picks up everything in the room. |
+| `take lamp`, `get lamp`, `pick up lamp` | Pick something up. `take all` picks up everything in the room. `take crank from post` takes something off a thing it has been put on. |
 | `drop lamp`, `put down lamp` | Put something down. `drop all` puts down everything. |
 | `inventory` or `i` | List what you are carrying. |
+| `turn crank`, `put crank on post` and the like | Whatever else the story lets the player do. Each story adds its own commands; see [Making things happen](#making-things-happen). |
 | `help` | Show the commands. |
 | `quit` or `q` | Stop playing. |
 
@@ -90,9 +92,10 @@ The rules:
   a long description can run over several lines. This works for every key
   whose value is text to print, and for `words`. The lines are joined into
   one paragraph, which is wrapped to fit when it is printed.
-- `room:` starts a room, `object:` starts an object and `scenery:` starts
-  a piece of scenery. The lines after it belong to that room, object or
-  scenery, until the next one starts.
+- `room:` starts a room, `object:` starts an object, `scenery:` starts a
+  piece of scenery and `action:` starts an action. The lines after it
+  belong to that room, object, scenery or action, until the next one
+  starts.
 - The value after `room:`, `object:` or `scenery:` is its id, a single word
   that the rest of the file uses to refer to it. The player never sees ids.
   An object and a piece of scenery can't use the same id.
@@ -115,6 +118,7 @@ Keys for a room:
 | --- | --- |
 | `name` | The heading printed for the room. Without it, the id. |
 | `desc` | The description printed under the name. Optional. |
+| `desc if ...` | A description to use in place of `desc` once something has happened. See [Descriptions that change](#descriptions-that-change). |
 | `north`, `south`, `east`, `west`, `northeast`, `northwest`, `southeast`, `southwest`, `up`, `down` | An exit: the id of the room that direction leads to. |
 | `no north`, `no down` and so on | What the player reads on trying to go that way when there is no exit, in place of "You can't go that way." |
 
@@ -146,9 +150,10 @@ Keys for an object:
 | --- | --- |
 | `name` | What the object is called, written as it should read in a sentence: `a brass lamp`, `some bread`. Without it, the id. |
 | `desc` | What the player reads when examining it. Optional. |
+| `desc if ...` | A description to use in place of `desc` once something has happened. See [Descriptions that change](#descriptions-that-change). |
 | `words` | Extra words the player can call it by, separated by spaces. Optional. |
 | `untouched` | A sentence printed for the object in its room until the player first picks it up. Optional. |
-| `in` | Where the object starts, if not in the room it is written under: the id of a room, or `inventory` if the player starts out carrying it. Optional. |
+| `in` | Where the object starts, if not in the room it is written under: the id of a room, `inventory` if the player starts out carrying it, or `nowhere` if it is not in the game until an action brings it in. Optional. |
 
 ### Objects that start somewhere particular
 
@@ -224,8 +229,8 @@ name: the black iron stove
 desc: The stove ticks quietly as it cools. A kettle sits on top.
 ```
 
-Scenery takes the same `name`, `desc`, `words` and `in` keys as an object,
-except that `in` can only name a room.
+Scenery takes the same `name`, `desc`, `desc if`, `words` and `in` keys as
+an object, except that `in` can't be `inventory`.
 
 ### Extra words
 
@@ -253,6 +258,211 @@ When the player's words fit more than one thing, a thing whose whole name
 was typed wins, so `x key` means "a key" even if a door nearby has `key`
 among its extra words. Otherwise the game asks which one is meant.
 
+### Making things happen
+
+An action is a command the story adds for the player, together with what
+it changes. Here the player has to put a crank on a winding post and turn
+it, which lifts a sluice gate and starts the mill wheel. The crank is an
+object lying somewhere else in the mill, and the wheel is scenery in the
+yard.
+
+```
+room: sluice
+name: Sluice
+desc: A plank walkway crosses the head of the millrace. A heavy sluice
+  gate holds back the pond, and a rusty winding post stands beside it.
+south: yard
+
+scenery: gate
+name: the sluice gate
+desc: Oak boards black with age, shut tight in their grooves.
+
+scenery: post
+name: the rusty winding post
+desc: An iron post geared to the gate. Its top is squared off to take a
+  handle.
+
+action: put crank on post
+if: crank is not on post
+text: The crank slides onto the squared top of the post with a clunk.
+then: crank is on post
+
+action: turn crank
+if: crank is not on post
+text: The crank turns nothing by itself. It needs something to fit on.
+
+action: turn crank
+if: gate is raised
+text: The gate is as high as it will go.
+
+action: turn crank
+text: You throw your weight on the crank. The gate lifts a hand's breadth
+  at a time, and the pond pours into the race.
+
+  Down in the yard, the mill wheel groans and begins to turn.
+then: gate is raised
+then: wheel is turning
+```
+
+```
+> turn crank
+The crank turns nothing by itself. It needs something to fit on.
+
+> put crank on post
+The crank slides onto the squared top of the post with a clunk.
+
+> turn crank
+You throw your weight on the crank. The gate lifts a hand's breadth at a
+time, and the pond pours into the race.
+
+Down in the yard, the mill wheel groans and begins to turn.
+
+> turn crank
+The gate is as high as it will go.
+```
+
+Keys for an action:
+
+| Key | Meaning |
+| --- | --- |
+| `action` | The command: a verb and the id of the thing it is done to, as in `turn crank`. With a second thing, a joining word goes between the two, as in `put crank on post`. |
+| `if` | Something that has to be so for the action to happen. Optional, and there can be several `if` lines, which must all be so. |
+| `text` | What the player reads when the action happens. |
+| `then` | Something the action changes. Optional, and there can be several `then` lines. |
+
+An action can be written anywhere in the file. It works wherever the
+player can see the things it names, in the room or in their hands. If one
+of them is somewhere else, the player reads "You can't see that here."
+
+#### The command
+
+The verb is a single word of your choosing. It can't be one that lantern
+carries out itself, such as `take`, `drop` or `examine`. `put` is free to
+use, because lantern only acts on it in `put down`.
+
+The things are named by their ids. The player names them the usual way, so
+if the crank has `words: handle`, then `turn handle` works too.
+
+The joining word is one of `on`, `in`, `with`, `to`, `at`, `from`, `under`,
+`over`, `through` and `behind`. The player can also type `onto` or `upon`
+for `on`, `into` or `inside` for `in`, `using` for `with`, `off` for `from`
+and `beneath` for `under`.
+
+To let the player use other words for the same action, list them with `/`:
+
+```
+action: put/fit/hang crank on/over post
+```
+
+Now `fit crank over post` and `hang crank on post` work as well.
+
+#### What `if` and `then` can say
+
+| Line | As `if`, the action happens only when | As `then`, the action makes it so that |
+| --- | --- | --- |
+| `gate is raised` | the gate is raised | the gate is raised |
+| `gate is not raised` | the gate is not raised | the gate is no longer raised |
+| `crank is on post` | the crank is on the post | the crank is on the post |
+| `crank is in loft` | the crank is in the room `loft` | the crank is in the room `loft` |
+| `crank is in inventory` | the player is carrying the crank | the player is carrying the crank |
+| `crank is nowhere` | the crank is not in the game | the crank is gone from the game |
+| `crank is not on post`, `crank is not in inventory` and so on | the crank is not there | *(not allowed: say where it goes instead)* |
+
+`raised` in `gate is raised` is a word you make up. Lantern doesn't know
+what it means; it only remembers that an action has said it of the gate, so
+that `if` lines can ask. You can say such a word of a room, an object or a
+piece of scenery, and say as many different words of it as you like.
+Nothing is so when the game starts. You can write `are` for `is` where it
+reads better, as in `beans are watered`.
+
+Each `if` or `then` line says one thing. For more, add more lines.
+
+#### Which action happens
+
+Several actions can be for the same command, like the three for
+`turn crank` above. When the player types the command, lantern goes down
+the file and carries out the first of them whose `if` lines are all so. So
+write the special cases first and the usual case last.
+
+If none of them can happen, or the story has no action for those things,
+the player reads a plain refusal such as "You can't turn the rusty winding
+post." To say something better, add an action that only has text:
+
+```
+action: turn post
+text: You can't get a grip on the squared top with your bare hands.
+```
+
+#### Putting things on things
+
+`then: crank is on post` leaves the crank on the post. It is listed there
+when the player looks at the room or examines the post:
+
+```
+> look
+Sluice
+A plank walkway crosses the head of the millrace. A heavy sluice gate holds
+back the pond, and a rusty winding post stands beside it.
+
+On the rusty winding post is an iron crank.
+Exits: south.
+```
+
+The player can still examine it and use it in commands, and can take it
+back with `take crank` or `take crank from post`. Write `in` for something
+that goes inside, as in `then: coin is in slot`, and it is listed as "In the
+slot is a silver coin."
+
+Only scenery can have things put on it or in it, and only objects can be
+put there. A thing on scenery is also in the scenery's room, so with the
+crank on the post, `if: crank is in sluice` is so.
+
+#### Descriptions that change
+
+A room, an object or a piece of scenery can have `desc if` lines as well as
+its `desc`. Each gives the description to use once something is so, written
+the same way as an `if` line:
+
+```
+scenery: gate
+name: the sluice gate
+desc: Oak boards black with age, shut tight in their grooves.
+desc if gate is raised: The gate hangs clear of the water, dripping.
+```
+
+```
+> x gate
+The gate hangs clear of the water, dripping.
+```
+
+If there are several, the first one in the file that is so is used, and the
+plain `desc` is used when none of them is. Use this for a room whose
+description mentions something an action changes, such as the gate here or
+the mill wheel in the yard.
+
+#### Things that appear and disappear
+
+An object or a piece of scenery with `in: nowhere` is not in the game when
+it starts. An action brings it in by saying where it is, and takes
+something out again with `is nowhere`:
+
+```
+object: coin
+name: a silver coin
+in: nowhere
+
+action: shake sack
+text: A silver coin drops out of the sack and rolls across the yard. The
+  sack falls to pieces in your hands.
+then: coin is in yard
+then: sack is nowhere
+```
+
+### Mistakes in a story file
+
 If the story file has mistakes, such as an exit to a room that doesn't
 exist, lantern lists them with their line numbers and doesn't start the
-game.
+game. Among the mistakes it catches in actions are an id that nothing has,
+an `if` that asks about something no action's `then` ever makes so, and an
+action that can never happen because an earlier one for the same command
+has no `if` lines.

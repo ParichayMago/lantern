@@ -7,14 +7,16 @@ to mind her cottage.
 
 Kitchen
 A warm kitchen with a flagstone floor and a black iron stove. A door leads
-north into the garden, and worn steps go down to the cellar.
+north into the garden, with a hook beside it for keys, and worn steps go
+down to the cellar.
 
 A brass lamp stands on the windowsill.
 Exits: north and down.
 
 > Kitchen
 A warm kitchen with a flagstone floor and a black iron stove. A door leads
-north into the garden, and worn steps go down to the cellar.
+north into the garden, with a hook beside it for keys, and worn steps go
+down to the cellar.
 
 A brass lamp stands on the windowsill.
 Exits: north and down.
@@ -65,6 +67,7 @@ Exits: south and east.
 A cramped shed full of coiled rope and lobster pots. The only way out is
 back west to the garden.
 
+You can see a watering can here.
 Exits: west.
 
 > Garden
@@ -75,7 +78,8 @@ Exits: south and east.
 
 > Kitchen
 A warm kitchen with a flagstone floor and a black iron stove. A door leads
-north into the garden, and worn steps go down to the cellar.
+north into the garden, with a hook beside it for keys, and worn steps go
+down to the cellar.
 
 Exits: north and down.
 
@@ -120,7 +124,8 @@ a folded note: taken.
 
 > Kitchen
 A warm kitchen with a flagstone floor and a black iron stove. A door leads
-north into the garden, and worn steps go down to the cellar.
+north into the garden, with a hook beside it for keys, and worn steps go
+down to the cellar.
 
 Exits: north and down.
 
@@ -140,6 +145,69 @@ Exits: north and down.
 
 > Take what?
 
+> A brass cup hook screwed into the door frame.
+
+> You can't put the folded note on the hook.
+
+> You hang the key on the hook, where the keeper will look for it.
+
+> Kitchen
+A warm kitchen with a flagstone floor and a black iron stove. A door leads
+north into the garden, with a hook beside it for keys, and worn steps go
+down to the cellar.
+
+On the hook is a brass key.
+Exits: north and down.
+
+> Which do you mean: a brass lamp or a brass key?
+
+> The brass key is already on the hook.
+
+> Taken.
+
+> You are carrying a brass lamp, a brass key, a green apple and a folded note.
+
+> You hang the key on the hook, where the keeper will look for it.
+
+> A brass cup hook screwed into the door frame.
+On the hook is a brass key.
+
+> Garden
+A small walled garden, more beans than flowers. The kitchen door is to the
+south, and a tarred shed leans against the east wall.
+
+Exits: south and east.
+
+> Water what?
+
+> Water the beans with what?
+
+> Shed
+A cramped shed full of coiled rope and lobster pots. The only way out is
+back west to the garden.
+
+You can see a watering can here.
+Exits: west.
+
+> Taken.
+
+> A dented zinc watering can, heavy with rainwater.
+
+> Garden
+A small walled garden, more beans than flowers. The kitchen door is to the
+south, and a tarred shed leans against the east wall.
+
+Exits: south and east.
+
+> You tip the can along the rows until the soil is dark and the can runs dry.
+
+> Rows of runner beans climb their poles, still dripping. The soil is dark and
+wet.
+
+> A dented zinc watering can, empty now.
+
+> The soil is wet through already.
+
 > I don't understand that. Type "help" to see what you can do.
 
 > Type something to do, or "help" to see what you can do.
@@ -152,6 +220,8 @@ Exits: north and down.
   take THING to pick something up, or take all
   drop THING to put something down, or drop all
   inventory (or i) to list what you are carrying
+  anything else the story lets you do, such as turn THING or put THING on
+  THING
   quit (or q) to stop playing
 
 > Goodbye.

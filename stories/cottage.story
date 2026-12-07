@@ -22,7 +22,8 @@ start: kitchen
 room: kitchen
 name: Kitchen
 desc: A warm kitchen with a flagstone floor and a black iron stove. A door
-  leads north into the garden, and worn steps go down to the cellar.
+  leads north into the garden, with a hook beside it for keys, and worn
+  steps go down to the cellar.
 north: garden
 down: cellar
 
@@ -53,6 +54,10 @@ name: the black iron stove
 words: kettle range
 desc: The stove ticks quietly as it cools. A kettle sits on top.
 
+scenery: hook
+name: the hook
+desc: A brass cup hook screwed into the door frame.
+
 
 room: cellar
 name: Cellar
@@ -63,6 +68,22 @@ up: kitchen
 object: key
 name: a brass key
 desc: A small brass key on a loop of string.
+
+# An action is something more the player can do, here "put key on hook".
+# It starts with "action:", a verb, and the id of the thing it is done to.
+# With a second thing, a word such as "on", "in" or "with" goes between
+# the two. A "/" gives the player a choice of words: "hang key on hook"
+# works as well.
+#
+# "text:" is what the player reads. "then:" is what changes: here the key
+# goes on the hook, where the player can see it and take it off again.
+# "if:" lets the action happen only while what it says is so. Once the key
+# is on the hook, the player is told it is already there.
+
+action: put/hang key on hook
+if: key is not on hook
+text: You hang the key on the hook, where the keeper will look for it.
+then: key is on hook
 
 
 # A "no" line, like "no north:" here, gives the reply for a direction that
@@ -79,10 +100,15 @@ no north: The garden wall is too high to climb.
 object: apple
 name: a green apple
 
+# "desc if" gives the description to use once something is so, in place
+# of the plain "desc". Nothing is so until an action's "then:" makes it so.
+
 scenery: beans
 name: the beans
 words: bean poles soil
 desc: Rows of runner beans climb their poles. The soil looks dry.
+desc if beans are watered: Rows of runner beans climb their poles, still
+  dripping. The soil is dark and wet.
 
 
 room: shed
@@ -90,6 +116,28 @@ name: Shed
 desc: A cramped shed full of coiled rope and lobster pots. The only way
   out is back west to the garden.
 west: garden
+
+object: can
+name: a watering can
+desc: A dented zinc watering can, heavy with rainwater.
+desc if beans are watered: A dented zinc watering can, empty now.
+
+# "then: beans are watered" makes up the word "watered" for the beans and
+# remembers it, so that "if:" and "desc if" can ask about it afterwards.
+#
+# When several actions are for the same command, the first one in the file
+# whose "if:" lines are all so is the one that happens. So the action for
+# beans that are already watered comes first, and the one with no "if:",
+# which can always happen, comes last.
+
+action: water beans with can
+if: beans are watered
+text: The soil is wet through already.
+
+action: water beans with can
+text: You tip the can along the rows until the soil is dark and the can
+  runs dry.
+then: beans are watered
 
 
 # "in:" puts an object somewhere other than the room it is written under:

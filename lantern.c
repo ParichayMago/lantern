@@ -2,8 +2,9 @@
  * lantern - a small engine for old-style text adventures.
  *
  * It reads a story file describing rooms, exits and objects, then lets the
- * player walk around, look at things, and pick them up and drop them.
- * README.md describes the story file format.
+ * player walk around, look at things, pick them up and drop them, and do
+ * whatever else the story's own actions allow. README.md describes the
+ * story file format.
  */
 
 #include <ctype.h>
@@ -22,6 +23,7 @@
 #define DEFAULT_WIDTH 76 /* columns to wrap text to when not on a terminal */
 #define MAX_WORDS 16 /* most words the player may type in one command */
 #define CARRIED (-1) /* an object's room when the player is holding it */
+#define NOWHERE (-2) /* an object's room when it is not in the game */
 
 enum { DIR_COUNT = 10 };
 
@@ -42,9 +44,34 @@ typedef struct {
     int to; /* index of that room, -1 if no exit */
 } Exit;
 
+/*
+ * Something a story says is so, as in "gate is raised" or "crank is on
+ * post". An action's "if:" lines test statements and its "then:" lines make
+ * them true. A statement is either about a fact, which is a word the story
+ * makes up for a room or a thing, or about where a thing is.
+ */
+typedef struct {
+    char *text; /* as written in the story file */
+    int line;
+    bool negated;     /* it says "is not" */
+    int fact;         /* index of the fact it is about, or -1 */
+    int thing;        /* otherwise, the object whose place it is about */
+    int room;         /* that place: a room, CARRIED or NOWHERE ... */
+    int holder;       /* ... or the scenery the thing is on, else -1 */
+    const char *prep; /* "on" or "in", as the story wrote it */
+} Statement;
+
+/* A "desc if ...:" line: the description to use while a statement holds. */
+typedef struct {
+    Statement when;
+    char *text;
+} Variant;
+
 typedef struct {
     char *id, *name, *desc;
     int line;
+    Variant *variants;
+    int variant_count;
     Exit exits[DIR_COUNT];
 } Room;
 
@@ -55,11 +82,42 @@ typedef struct {
     char *untouched; /* how it appears in its room until taken, or NULL */
     bool moved;      /* the player has picked it up at some time */
     bool scenery; /* part of its room: can be examined but not taken */
-    char *where;  /* "in:" value: a room id or "inventory"; NULL if none */
+    char *where;  /* "in:" value: a room id, "inventory", "nowhere"; or NULL */
     int home;     /* index of the room above it in the story file, or -1 */
     int where_line;
-    int room; /* index of the room it is in now, or CARRIED */
+    int room; /* index of the room it is in now, CARRIED or NOWHERE */
+    int holder;       /* index of the scenery it is on or in, else -1 */
+    const char *prep; /* "on" or "in" that scenery */
+    Variant *variants;
+    int variant_count;
 } Object;
+
+/* A word the story makes up for a room or a thing, as in "gate is raised". */
+typedef struct {
+    char *subject, *word;
+    bool on;   /* it is true now */
+    bool made; /* some action's "then:" line makes it true */
+} Fact;
+
+/*
+ * An "action:" block: a command the story adds, such as "turn crank" or
+ * "put crank on post", with what the player reads and what changes.
+ */
+typedef struct {
+    char *command; /* as written after "action:" */
+    int line;
+    char **verbs; /* the verbs the player may use for it */
+    int verb_count;
+    unsigned preps;  /* the joining words allowed, one bit each; 0 if none */
+    char *ids[2];    /* ids of the thing or two things it is done to */
+    int things[2];   /* their indices; things[1] is -1 if there is only one */
+    Statement *needs; /* "if:" lines, which must all hold */
+    int need_count;
+    Statement *changes; /* "then:" lines */
+    int change_count;
+    char *text;
+    bool faulty; /* its "action:" line was wrong, and has been reported */
+} StoryAction;
 
 static struct {
     char *title, *intro;
@@ -69,6 +127,10 @@ static struct {
     int room_count;
     Object *objects;
     int object_count;
+    Fact *facts;
+    int fact_count;
+    StoryAction *actions;
+    int action_count;
 } story;
 
 static int here;     /* index of the room the player is in */
@@ -192,6 +254,31 @@ static int find_direction(const char *word, bool allow_abbrev)
     return -1;
 }
 
+/*
+ * The words that join the two things of a command, as in "put crank on
+ * post". Each row is one meaning: its first word, then other ways to say it.
+ */
+static const char *const prepositions[][3] = {
+    {"on", "onto", "upon"},  {"in", "into", "inside"}, {"with", "using"},
+    {"to"},                  {"at"},                   {"from", "off"},
+    {"under", "beneath"},    {"over"},                 {"through"},
+    {"behind"},
+};
+
+enum { PREP_COUNT = sizeof prepositions / sizeof prepositions[0] };
+
+/* The row of prepositions a word is in, or -1 if it isn't one. */
+static int find_preposition(const char *word)
+{
+    int i, j;
+
+    for (i = 0; i < PREP_COUNT; i++)
+        for (j = 0; j < 3 && prepositions[i][j]; j++)
+            if (strcmp(word, prepositions[i][j]) == 0)
+                return i;
+    return -1;
+}
+
 static int find_room(const char *id)
 {
     int i;
@@ -216,14 +303,15 @@ static int find_object_id(const char *id)
 
 typedef enum {
     K_UNKNOWN, K_TITLE, K_INTRO, K_START, K_ROOM, K_OBJECT, K_SCENERY, K_NAME,
-    K_DESC, K_WORDS, K_UNTOUCHED, K_IN, K_EXIT, K_NO_EXIT
+    K_DESC, K_WORDS, K_UNTOUCHED, K_IN, K_ACTION, K_IF, K_THEN, K_TEXT,
+    K_EXIT, K_NO_EXIT
 } Key;
 
 typedef struct {
     const char *path;
     int line;
     int errors;
-    enum { TOP, IN_ROOM, IN_OBJECT } block;
+    enum { TOP, IN_ROOM, IN_OBJECT, IN_ACTION } block;
     char **text;     /* the text an indented line would continue, if any */
     Key text_key;    /* which key that text belongs to */
     bool blank_seen; /* a blank line has come since that text's last line */
@@ -248,7 +336,7 @@ static void story_error(Parser *p, int line, const char *format, ...)
 /* The keys other than exits, in the order of the Key values. */
 static const char *const key_names[] = {
     "", "title", "intro", "start", "room", "object", "scenery", "name",
-    "desc", "words", "untouched", "in"
+    "desc", "words", "untouched", "in", "action", "if", "then", "text"
 };
 
 static Key classify_key(const char *key, int *dir)
@@ -270,8 +358,12 @@ static Key classify_key(const char *key, int *dir)
     return *dir >= 0 ? K_NO_EXIT : K_UNKNOWN;
 }
 
-/* Splits "key: value" in place. Returns false if the line has no colon. */
-static bool split_entry(char *line, char **key, char **value)
+/*
+ * Splits "key: value" in place. A key may be followed by "if" and a
+ * statement, as in "desc if gate is raised: ..."; *when is then set to the
+ * statement and otherwise to NULL. Returns false if the line has no colon.
+ */
+static bool split_entry(char *line, char **key, char **when, char **value)
 {
     char *colon = strchr(line, ':'), *c;
 
@@ -279,6 +371,18 @@ static bool split_entry(char *line, char **key, char **value)
         return false;
     *colon = '\0';
     *key = trim(line);
+    *when = NULL;
+    for (c = *key; *c && !*when; c++) {
+        if (isspace((unsigned char)c[0]) &&
+            tolower((unsigned char)c[1]) == 'i' &&
+            tolower((unsigned char)c[2]) == 'f' &&
+            (isspace((unsigned char)c[3]) || !c[3])) {
+            *c = '\0';
+            *when = trim(c + 3);
+        }
+    }
+    /* The statement keeps its capitals, because ids are told apart by them. */
+    *key = trim(*key);
     for (c = *key; *c; c++)
         *c = (char)tolower((unsigned char)*c);
     *value = trim(colon + 1);
@@ -303,15 +407,22 @@ static void start_text(Parser *p, char **field, Key key, const char *value)
  */
 static void continue_text(Parser *p, char *more)
 {
-    char *probe = copy_string(more), *key, *value;
+    char *probe = copy_string(more), *key, *when, *value;
     const char *gap = " ";
     bool bar = more[0] == '|';
     bool breaks_allowed = p->text_key != K_NAME && p->text_key != K_WORDS;
+    Key kind;
     int dir;
     size_t len;
 
-    /* An indented "north: hall" would silently become part of a description. */
-    if (!bar && split_entry(probe, &key, &value) && classify_key(key, &dir)) {
+    /*
+     * An indented "north: hall" would silently become part of a description.
+     * "Then if that fails: run" is only prose, though: no key but "desc"
+     * takes an "if".
+     */
+    if (!bar && split_entry(probe, &key, &when, &value) &&
+        (kind = classify_key(key, &dir)) != K_UNKNOWN &&
+        (!when || kind == K_DESC)) {
         story_error(p, p->line,
                     "this line starts with \"%s:\" but is indented, which "
                     "would make it part of the text above; remove the "
@@ -393,13 +504,177 @@ static void add_object(Parser *p, const char *id, bool scenery)
     object->line = p->line;
     object->scenery = scenery;
     object->home = story.room_count - 1;
+    object->holder = -1;
     p->block = IN_OBJECT;
+}
+
+static bool is_command_word(const char *word);
+
+/*
+ * Splits "turn/wind" into its words, in place, and lists them in *list.
+ * Returns how many there are, or 0 if one of them is empty.
+ */
+static int split_alternatives(char *text, char ***list)
+{
+    int count = 0;
+    char *slash;
+
+    *list = NULL;
+    for (;;) {
+        slash = strchr(text, '/');
+        if (slash)
+            *slash = '\0';
+        if (!*text) {
+            free(*list);
+            *list = NULL;
+            return 0;
+        }
+        *list = xrealloc(*list, ((size_t)count + 1) * sizeof **list);
+        (*list)[count++] = text;
+        if (!slash)
+            return count;
+        text = slash + 1;
+    }
+}
+
+/* True if the word can be an action's verb. Explains why if it can't. */
+static bool check_verb(Parser *p, const char *verb)
+{
+    const char *c;
+
+    for (c = verb; *c; c++)
+        if (!is_word_char(*c)) {
+            story_error(p, p->line, "\"%s\" cannot be an action's verb; a "
+                        "verb is a single word, such as \"turn\"", verb);
+            return false;
+        }
+    if (is_command_word(verb) || find_direction(verb, true) >= 0) {
+        story_error(p, p->line, "an action cannot use the verb \"%s\", "
+                    "because that is a command lantern already carries out "
+                    "itself", verb);
+        return false;
+    }
+    if (find_preposition(verb) >= 0 || is_article(verb, strlen(verb))) {
+        story_error(p, p->line, "\"%s\" cannot be an action's verb; start "
+                    "the action with what the player does, as in \"turn "
+                    "crank\"", verb);
+        return false;
+    }
+    return true;
+}
+
+/*
+ * Starts an action from the text after "action:", which is a verb and the
+ * id of a thing, as in "turn crank", or a verb and two ids with a joining
+ * word between them, as in "put crank on post". The verb and the joining
+ * word may each give several choices, as in "put/fit crank on/over post".
+ */
+static void add_action(Parser *p, const char *value)
+{
+    StoryAction *action;
+    char *parts[5], *text, *c, **preps = NULL;
+    int count = 0, i, prep, errors = p->errors;
+
+    story.actions = xrealloc(
+        story.actions,
+        ((size_t)story.action_count + 1) * sizeof *story.actions);
+    action = &story.actions[story.action_count++];
+    memset(action, 0, sizeof *action);
+    action->command = copy_string(value);
+    action->line = p->line;
+    action->things[0] = action->things[1] = -1;
+    p->block = IN_ACTION;
+
+    text = copy_string(value);
+    for (c = strtok(text, " \t"); c && count < 5; c = strtok(NULL, " \t"))
+        parts[count++] = c;
+    if (count != 2 && count != 4) {
+        story_error(p, p->line, "an action is a verb and the id of a thing, "
+                    "as in \"turn crank\", or a verb and two things with a "
+                    "word such as \"on\" between them, as in \"put crank on "
+                    "post\"; this one is \"%s\"", value);
+        action->faulty = true;
+        free(text);
+        return;
+    }
+
+    for (c = parts[0]; *c; c++)
+        *c = (char)tolower((unsigned char)*c);
+    action->verb_count = split_alternatives(parts[0], &action->verbs);
+    if (action->verb_count == 0)
+        story_error(p, p->line, "\"%s\" has a \"/\" with no verb beside it",
+                    parts[0]);
+    for (i = 0; i < action->verb_count; i++) {
+        if (!check_verb(p, action->verbs[i])) {
+            action->verb_count = 0;
+            break;
+        }
+        action->verbs[i] = copy_string(action->verbs[i]);
+    }
+    action->ids[0] = copy_string(parts[1]);
+
+    if (count == 4) {
+        for (c = parts[2]; *c; c++)
+            *c = (char)tolower((unsigned char)*c);
+        count = split_alternatives(parts[2], &preps);
+        if (count == 0)
+            story_error(p, p->line, "\"%s\" has a \"/\" with no word beside "
+                        "it", parts[2]);
+        for (i = 0; i < count; i++) {
+            prep = find_preposition(preps[i]);
+            if (prep >= 0)
+                action->preps |= 1u << prep;
+            else
+                story_error(p, p->line, "\"%s\" is not a word lantern knows "
+                            "for joining two things; use one such as \"on\", "
+                            "\"in\", \"with\", \"to\", \"at\", \"from\", "
+                            "\"under\", \"over\", \"through\" or \"behind\"",
+                            preps[i]);
+        }
+        free(preps);
+        action->ids[1] = copy_string(parts[3]);
+    }
+    action->faulty = p->errors > errors;
+    free(text);
+}
+
+/* Adds an "if:" or "then:" line to a list, to be made sense of later. */
+static void add_statement(Parser *p, Statement **list, int *count,
+                          const char *text)
+{
+    Statement *statement;
+
+    *list = xrealloc(*list, ((size_t)*count + 1) * sizeof **list);
+    statement = &(*list)[(*count)++];
+    memset(statement, 0, sizeof *statement);
+    statement->text = copy_string(text);
+    statement->line = p->line;
+}
+
+/* Starts a "desc if ...:" description for a room or a thing. */
+static void add_variant(Parser *p, Variant **list, int *count,
+                        const char *when, const char *value)
+{
+    Variant *variant;
+
+    *list = xrealloc(*list, ((size_t)*count + 1) * sizeof **list);
+    variant = &(*list)[(*count)++];
+    memset(variant, 0, sizeof *variant);
+    variant->when.text = copy_string(when);
+    variant->when.line = p->line;
+    variant->text = copy_string(value);
+    p->text = &variant->text;
+    p->text_key = K_DESC;
 }
 
 /* Reports an exit or "no" line that is not among a room's own lines. */
 static void misplaced_exit(Parser *p, const char *key, const Object *object)
 {
-    if (object && object->home >= 0)
+    if (p->block == IN_ACTION && story.room_count > 0)
+        story_error(p, p->line, "\"%s:\" belongs to a room, but here it "
+                    "comes under an action; move it up to the room's own "
+                    "lines", key);
+    else if (object && object->home >= 0)
         story_error(p, p->line, "\"%s:\" belongs to a room, but here it "
                     "comes under the %s \"%s\"; move it up to the room's own "
                     "lines, above the things in the room", key,
@@ -409,21 +684,39 @@ static void misplaced_exit(Parser *p, const char *key, const Object *object)
                     "after a \"room:\" line", key);
 }
 
-static void parse_entry(Parser *p, const char *key, const char *value)
+static void parse_entry(Parser *p, const char *key, const char *when,
+                        const char *value)
 {
     Room *room =
         p->block == IN_ROOM ? &story.rooms[story.room_count - 1] : NULL;
     Object *object =
         p->block == IN_OBJECT ? &story.objects[story.object_count - 1] : NULL;
+    StoryAction *action =
+        p->block == IN_ACTION ? &story.actions[story.action_count - 1] : NULL;
     int dir;
     Key kind = classify_key(key, &dir);
     const char *name;
     bool is_text = kind == K_TITLE || kind == K_INTRO || kind == K_NAME ||
                    kind == K_DESC || kind == K_WORDS ||
-                   kind == K_UNTOUCHED || kind == K_NO_EXIT;
+                   kind == K_UNTOUCHED || kind == K_TEXT || kind == K_NO_EXIT;
 
+    if (kind == K_UNKNOWN && when) {
+        story_error(p, p->line, "unknown key \"%s if%s%s\"", key,
+                    *when ? " " : "", when);
+        return;
+    }
     if (kind == K_UNKNOWN) {
         story_error(p, p->line, "unknown key \"%s\"", key);
+        return;
+    }
+    if (when && kind != K_DESC) {
+        story_error(p, p->line, "\"%s\" cannot be followed by \"if\"; only "
+                    "\"desc\" can, as in \"desc if gate is raised:\"", key);
+        return;
+    }
+    if (when && !*when) {
+        story_error(p, p->line, "\"desc if\" needs something to test, as in "
+                    "\"desc if gate is raised:\"");
         return;
     }
     /* Text may start on the next line, indented; everything else may not. */
@@ -455,15 +748,21 @@ static void parse_entry(Parser *p, const char *key, const char *value)
         break;
     case K_NAME:
     case K_DESC:
-        if (room)
-            start_text(p, kind == K_NAME ? &room->name : &room->desc, kind,
-                       value);
-        else if (object)
-            start_text(p, kind == K_NAME ? &object->name : &object->desc,
-                       kind, value);
-        else
+        if (!room && !object)
             story_error(p, p->line, "\"%s:\" must come after a \"room:\", "
                         "\"object:\" or \"scenery:\" line", key);
+        else if (when && room)
+            add_variant(p, &room->variants, &room->variant_count, when,
+                        value);
+        else if (when)
+            add_variant(p, &object->variants, &object->variant_count, when,
+                        value);
+        else if (room)
+            start_text(p, kind == K_NAME ? &room->name : &room->desc, kind,
+                       value);
+        else
+            start_text(p, kind == K_NAME ? &object->name : &object->desc,
+                       kind, value);
         break;
     case K_WORDS:
         if (object)
@@ -495,6 +794,31 @@ static void parse_entry(Parser *p, const char *key, const char *value)
             object->where = copy_string(value);
             object->where_line = p->line;
         }
+        break;
+    case K_ACTION:
+        add_action(p, value);
+        break;
+    case K_IF:
+        if (action)
+            add_statement(p, &action->needs, &action->need_count, value);
+        else
+            story_error(p, p->line, "\"if:\" says when an action can happen, "
+                        "so it must come after an \"action:\" line");
+        break;
+    case K_THEN:
+        if (action)
+            add_statement(p, &action->changes, &action->change_count, value);
+        else
+            story_error(p, p->line, "\"then:\" says what an action changes, "
+                        "so it must come after an \"action:\" line");
+        break;
+    case K_TEXT:
+        if (action)
+            start_text(p, &action->text, kind, value);
+        else
+            story_error(p, p->line, "\"text:\" is what the player reads when "
+                        "an action happens, so it must come after an "
+                        "\"action:\" line");
         break;
     case K_EXIT:
         if (!room) {
@@ -531,7 +855,245 @@ static void parse_entry(Parser *p, const char *key, const char *value)
     }
 }
 
-/* Turns the room ids used by exits, objects and "start:" into indices. */
+/* The index of the fact that says `word` of a room or a thing. */
+static int find_fact(const char *subject, const char *word)
+{
+    Fact *fact;
+    int i;
+
+    for (i = 0; i < story.fact_count; i++)
+        if (strcmp(story.facts[i].subject, subject) == 0 &&
+            strcmp(story.facts[i].word, word) == 0)
+            return i;
+    story.facts = xrealloc(
+        story.facts, ((size_t)story.fact_count + 1) * sizeof *story.facts);
+    fact = &story.facts[story.fact_count];
+    memset(fact, 0, sizeof *fact);
+    fact->subject = copy_string(subject);
+    fact->word = copy_string(word);
+    return story.fact_count++;
+}
+
+/*
+ * Makes sense of a statement, which reads "ID is WORD", "ID is in PLACE",
+ * "ID is on THING" or "ID is nowhere", with "are" allowed for "is" and
+ * "not" allowed after it. `key` is the key it was written with. A "then:"
+ * line is a change, which has more rules than a test. Returns false, having
+ * explained why, if the statement can't be used.
+ */
+static bool resolve_statement(Parser *p, Statement *s, const char *key,
+                              bool change)
+{
+    char *text = copy_string(s->text), *parts[6], *c, *id, *place;
+    const Object *thing;
+    int count = 0, rest;
+    bool placed, ok = false;
+
+    s->fact = s->thing = s->holder = -1;
+    for (c = strtok(text, " \t"); c && count < 6; c = strtok(NULL, " \t"))
+        parts[count++] = c;
+    id = parts[0];
+    s->negated = count > 2 && strcmp(parts[2], "not") == 0;
+    rest = s->negated ? 3 : 2;
+    placed = count == rest + 2 && (strcmp(parts[rest], "in") == 0 ||
+                                   strcmp(parts[rest], "on") == 0);
+
+    if (count < 3 || (strcmp(parts[1], "is") != 0 &&
+                      strcmp(parts[1], "are") != 0) ||
+        !(placed || count == rest + 1)) {
+        story_error(p, s->line, "\"%s:\" should read like \"gate is "
+                    "raised\", \"gate is not raised\", \"crank is on post\" "
+                    "or \"crank is nowhere\", one to a line, but this is "
+                    "\"%s\"", key, s->text);
+    } else if (!placed && strcmp(parts[rest], "nowhere") != 0) {
+        /* A fact about a room or a thing. */
+        if (find_room(id) < 0 && find_object_id(id) < 0)
+            story_error(p, s->line, "\"%s\": \"%s\" is not a room, an "
+                        "object or scenery", s->text, id);
+        else if (strcmp(parts[rest], "in") == 0 ||
+                 strcmp(parts[rest], "on") == 0 ||
+                 strcmp(parts[rest], "not") == 0 ||
+                 strcmp(parts[rest], "inventory") == 0)
+            story_error(p, s->line, "\"%s\" does not say enough; to say "
+                        "where a thing is, write it like \"crank is in "
+                        "inventory\" or \"crank is on post\"", s->text);
+        else
+            ok = true;
+        if (ok) {
+            s->fact = find_fact(id, parts[rest]);
+            if (change && !s->negated)
+                story.facts[s->fact].made = true;
+        }
+    } else if ((s->thing = find_object_id(id)) < 0) {
+        story_error(p, s->line, "\"%s\": \"%s\" is not an object or "
+                    "scenery, so it cannot be put anywhere", s->text, id);
+    } else if (change && s->negated) {
+        story_error(p, s->line, "\"%s\" says where a thing is not, but "
+                    "\"then:\" has to say where it goes", s->text);
+    } else if (!placed) {
+        s->room = NOWHERE;
+        ok = true;
+    } else {
+        thing = &story.objects[s->thing];
+        place = parts[rest + 1];
+        s->prep = strcmp(parts[rest], "on") == 0 ? "on" : "in";
+        s->room = find_room(place);
+        if (strcmp(place, "inventory") == 0) {
+            s->room = CARRIED;
+            if (thing->scenery)
+                story_error(p, s->line, "\"%s\": scenery cannot be in "
+                            "\"inventory\"; it has to be in a room",
+                            s->text);
+            else
+                ok = true;
+        } else if (strcmp(s->prep, "in") == 0 && s->room >= 0) {
+            ok = true;
+        } else if ((s->holder = find_object_id(place)) < 0) {
+            story_error(p, s->line, "\"%s\": \"%s\" is not %s", s->text,
+                        place, strcmp(s->prep, "on") == 0
+                            ? "a piece of scenery"
+                            : "a room, a piece of scenery or \"inventory\"");
+        } else if (!story.objects[s->holder].scenery) {
+            story_error(p, s->line, "\"%s\": \"%s\" is an object the "
+                        "player can carry off, so nothing can be put on or "
+                        "in it; only scenery can hold things", s->text,
+                        place);
+        } else if (thing->scenery) {
+            story_error(p, s->line, "\"%s\": scenery cannot be put on or in "
+                        "another thing; only an object can", s->text);
+        } else {
+            s->room = NOWHERE;
+            ok = true;
+        }
+    }
+    free(text);
+    return ok;
+}
+
+static void resolve_variants(Parser *p, Variant *variants, int count)
+{
+    int i;
+
+    for (i = 0; i < count; i++)
+        if (!resolve_statement(p, &variants[i].when, "desc if", false))
+            variants[i].when.line = 0;
+}
+
+/* True if the first list of words has every word of the second. */
+static bool has_all(char **list, int count, char **wanted, int wanted_count)
+{
+    int i, j;
+
+    for (i = 0; i < wanted_count; i++) {
+        for (j = 0; j < count && strcmp(list[j], wanted[i]) != 0; j++)
+            ;
+        if (j == count)
+            return false;
+    }
+    return true;
+}
+
+static void resolve_action(Parser *p, StoryAction *action)
+{
+    const StoryAction *other;
+    int i;
+
+    for (i = 0; i < action->need_count; i++)
+        if (!resolve_statement(p, &action->needs[i], "if", false))
+            action->needs[i].line = 0;
+    for (i = 0; i < action->change_count; i++)
+        resolve_statement(p, &action->changes[i], "then", true);
+    if (action->faulty)
+        return;
+
+    for (i = 0; i < 2; i++) {
+        if (!action->ids[i])
+            continue;
+        action->things[i] = find_object_id(action->ids[i]);
+        if (action->things[i] < 0)
+            story_error(p, action->line, "action \"%s\": \"%s\" is not an "
+                        "object or scenery", action->command, action->ids[i]);
+    }
+    if (!action->text || !*action->text)
+        story_error(p, action->line, "action \"%s\" has no \"text:\" line, "
+                    "so the player would not be told what happened",
+                    action->command);
+
+    /*
+     * The first action that fits is the one carried out, so one that comes
+     * after an action for the same command with no "if:" is never reached.
+     */
+    for (other = story.actions; other < action; other++)
+        if (!other->faulty && other->need_count == 0 &&
+            action->things[0] >= 0 &&
+            other->things[0] == action->things[0] &&
+            other->things[1] == action->things[1] &&
+            (other->preps & action->preps) == action->preps &&
+            has_all(other->verbs, other->verb_count, action->verbs,
+                    action->verb_count)) {
+            story_error(p, action->line, "action \"%s\" can never happen: "
+                        "the action on line %d is for the same command, comes "
+                        "first and has no \"if:\" line, so it is always the "
+                        "one used; put the action that should be tried first "
+                        "above it", action->command, other->line);
+            break;
+        }
+}
+
+/*
+ * Reports a test that can never come out any other way: of a fact that no
+ * action makes true, or of a thing being on scenery that no action puts it
+ * on. Everything else a test can ask about, the player can bring about.
+ */
+static void check_test(Parser *p, const Statement *s)
+{
+    char *text, *is;
+    int i, j;
+
+    if (s->line == 0 || (s->fact < 0 && s->holder < 0))
+        return;
+    if (s->fact >= 0 && story.facts[s->fact].made)
+        return;
+    for (i = 0; s->fact < 0 && i < story.action_count; i++)
+        for (j = 0; j < story.actions[i].change_count; j++) {
+            const Statement *change = &story.actions[i].changes[j];
+
+            if (change->fact < 0 && change->thing == s->thing &&
+                change->holder == s->holder)
+                return;
+        }
+    text = copy_string(s->text);
+    strtok(text, " \t");
+    is = strtok(NULL, " \t");
+    if (s->fact >= 0)
+        story_error(p, s->line, "\"%s\" is tested here, but no action has "
+                    "a \"then: %s %s %s\" line to make it so", s->text,
+                    story.facts[s->fact].subject, is,
+                    story.facts[s->fact].word);
+    else
+        story_error(p, s->line, "\"%s\" is tested here, but no action has "
+                    "a \"then: %s %s %s %s\" line to put it there", s->text,
+                    story.objects[s->thing].id, is, s->prep,
+                    story.objects[s->holder].id);
+    free(text);
+}
+
+static void check_tests(Parser *p)
+{
+    int i, j;
+
+    for (i = 0; i < story.room_count; i++)
+        for (j = 0; j < story.rooms[i].variant_count; j++)
+            check_test(p, &story.rooms[i].variants[j].when);
+    for (i = 0; i < story.object_count; i++)
+        for (j = 0; j < story.objects[i].variant_count; j++)
+            check_test(p, &story.objects[i].variants[j].when);
+    for (i = 0; i < story.action_count; i++)
+        for (j = 0; j < story.actions[i].need_count; j++)
+            check_test(p, &story.actions[i].needs[j]);
+}
+
+/* Turns the ids used by exits, objects, actions and "start:" into indices. */
 static void resolve_story(Parser *p)
 {
     int i, d;
@@ -559,6 +1121,7 @@ static void resolve_story(Parser *p)
                 story_error(p, way->line, "\"no %s:\" needs some text to "
                             "print", directions[d].name);
         }
+        resolve_variants(p, room->variants, room->variant_count);
     }
     for (i = 0; i < story.object_count; i++) {
         Object *object = &story.objects[i];
@@ -576,7 +1139,9 @@ static void resolve_story(Parser *p)
                             kind_of(object), object->id);
         } else if (strcmp(object->where, "inventory") != 0) {
             object->room = find_room(object->where);
-            if (object->room < 0)
+            if (object->room < 0 && strcmp(object->where, "nowhere") == 0)
+                object->room = NOWHERE;
+            else if (object->room < 0)
                 story_error(p, object->where_line,
                             "%s \"%s\" is in \"%s\", which is not a room",
                             kind_of(object), object->id, object->where);
@@ -590,7 +1155,11 @@ static void resolve_story(Parser *p)
         } else {
             object->room = CARRIED;
         }
+        resolve_variants(p, object->variants, object->variant_count);
     }
+    for (i = 0; i < story.action_count; i++)
+        resolve_action(p, &story.actions[i]);
+    check_tests(p);
     here = 0;
     if (story.start) {
         here = find_room(story.start);
@@ -615,7 +1184,7 @@ static void load_story(const char *path)
     p->path = path;
 
     while ((line = read_line(file)) != NULL) {
-        char *s = line, *key, *value;
+        char *s = line, *key, *when, *value;
         bool indented;
 
         p->line++;
@@ -634,8 +1203,8 @@ static void load_story(const char *path)
             p->text = NULL;
             p->blank_seen = false;
             p->after_bar = false;
-            if (split_entry(s, &key, &value))
-                parse_entry(p, key, value);
+            if (split_entry(s, &key, &when, &value))
+                parse_entry(p, key, when, value);
             else
                 story_error(p, p->line, "expected \"key: value\"; to continue "
                             "the text above, start the line with spaces");
@@ -769,17 +1338,40 @@ static char *name_objects(const int *indices, int count, const char *last)
 }
 
 /*
+ * An object's name for the middle of a sentence about that one object:
+ * "the iron crank" for "an iron crank". The caller frees the result.
+ */
+static char *the_name(int i)
+{
+    const char *name = story.objects[i].name, *cursor = name, *word;
+    char *out = xrealloc(NULL, strlen(name) + 5);
+    size_t len;
+
+    word = next_word(&cursor, &len);
+    if (word == name && is_article(word, len) && !same_word("the", word, len))
+        sprintf(out, "the%s", cursor);
+    else
+        strcpy(out, name);
+    return out;
+}
+
+/*
  * The places an object can be for the player to act on it. Functions that
  * take a scope accept any of these added together.
  */
 enum {
     LOOSE = 1,   /* lying in the current room, free to be taken */
     SCENERY = 2, /* part of the current room */
-    HELD = 4     /* carried by the player */
+    HELD = 4,    /* carried by the player */
+    RESTING = 8, /* on or in a piece of scenery in the current room */
+    REACH = LOOSE | SCENERY | HELD | RESTING /* anywhere the player can see */
 };
 
 static bool in_scope(const Object *object, int scope)
 {
+    if (object->holder >= 0)
+        return story.objects[object->holder].room == here &&
+               (scope & RESTING) != 0;
     if (object->room == CARRIED)
         return (scope & HELD) != 0;
     if (object->room != here)
@@ -875,15 +1467,13 @@ static void ask_question(void)
 }
 
 /*
- * Works out which single object in a scope the player means. Returns its
- * index, or NOTHING if no object fits. If several fit equally well it asks
- * the player which one is meant and returns UNCLEAR; answer() carries out
- * the action on the one the player then chooses.
+ * Settles on one of the `found` objects listed in matches. Returns its
+ * index, or NOTHING if there are none. If there are several it asks the
+ * player which one is meant and returns UNCLEAR; answer() carries out the
+ * action on the one the player then chooses.
  */
-static int pick_object(char **words, int count, int scope, Action *action)
+static int pick_match(int found, Action *action)
 {
-    int found = find_objects(words, count, scope);
-
     if (found == 0)
         return NOTHING;
     if (found == 1)
@@ -893,6 +1483,12 @@ static int pick_object(char **words, int count, int scope, Action *action)
     question.action = action;
     ask_question();
     return UNCLEAR;
+}
+
+/* Works out which single object in a scope the player means, likewise. */
+static int pick_object(char **words, int count, int scope, Action *action)
+{
+    return pick_match(find_objects(words, count, scope), action);
 }
 
 /*
@@ -925,16 +1521,101 @@ static bool answer(char **words, int count, int choices)
     return found > 0;
 }
 
+/* Where an object is. One resting on scenery is where the scenery is. */
+static int place_of(const Object *object)
+{
+    return object->holder >= 0 ? story.objects[object->holder].room
+                               : object->room;
+}
+
+/* True if what a statement says is so at the moment. */
+static bool holds(const Statement *s)
+{
+    const Object *object;
+    bool so;
+
+    if (s->fact >= 0) {
+        so = story.facts[s->fact].on;
+    } else {
+        object = &story.objects[s->thing];
+        so = s->holder >= 0 ? object->holder == s->holder
+                            : place_of(object) == s->room;
+    }
+    return so != s->negated;
+}
+
+/* Puts an object in a room, in the player's hands or nowhere. */
+static void move_object(int i, int room)
+{
+    story.objects[i].room = room;
+    story.objects[i].holder = -1;
+    if (room == CARRIED)
+        story.objects[i].moved = true;
+}
+
+/* Makes what a statement says so. */
+static void make_so(const Statement *s)
+{
+    if (s->fact >= 0) {
+        story.facts[s->fact].on = !s->negated;
+        return;
+    }
+    move_object(s->thing, s->room);
+    if (s->holder >= 0) {
+        story.objects[s->thing].holder = s->holder;
+        story.objects[s->thing].prep = s->prep;
+        story.objects[s->thing].moved = true;
+    }
+}
+
+/* The description to print now: the first "desc if" that holds, or desc. */
+static const char *current_desc(const char *desc, const Variant *variants,
+                                int count)
+{
+    int i;
+
+    for (i = 0; i < count; i++)
+        if (holds(&variants[i].when))
+            return variants[i].text;
+    return desc;
+}
+
+/*
+ * Says what is resting on a piece of scenery, as in "On the winding post is
+ * an iron crank." Returns false, saying nothing, if nothing is.
+ */
+static bool say_contents(int holder)
+{
+    char *list, *name;
+    const char *prep;
+    int i, count = 0;
+
+    for (i = 0; i < story.object_count; i++)
+        if (story.objects[i].holder == holder)
+            matches[count++] = i;
+    if (count == 0)
+        return false;
+    list = name_objects(matches, count, "and");
+    name = the_name(holder);
+    prep = story.objects[matches[0]].prep;
+    say("%c%s %s %s %s.", toupper((unsigned char)prep[0]), prep + 1, name,
+        count == 1 ? "is" : "are", list);
+    free(name);
+    free(list);
+    return true;
+}
+
 static void look(void)
 {
     const Room *room = &story.rooms[here];
-    const char *exits[DIR_COUNT];
+    const char *exits[DIR_COUNT], *desc;
     char *list;
     int d, i, found, count = 0;
 
     say("%s", room->name);
-    if (room->desc && *room->desc)
-        say("%s", room->desc);
+    desc = current_desc(room->desc, room->variants, room->variant_count);
+    if (desc && *desc)
+        say("%s", desc);
     putchar('\n');
 
     /* Things nobody has moved yet may have a sentence of their own. */
@@ -953,6 +1634,9 @@ static void look(void)
                           : "You can see %s here.", list);
         free(list);
     }
+    for (i = 0; i < story.object_count; i++)
+        if (in_scope(&story.objects[i], SCENERY))
+            say_contents(i);
 
     count = 0;
     for (d = 0; d < DIR_COUNT; d++)
@@ -982,23 +1666,25 @@ static void go(int dir)
 static void examine_object(int i)
 {
     const Object *object = &story.objects[i];
+    const char *desc =
+        current_desc(object->desc, object->variants, object->variant_count);
+    bool described = desc && *desc;
 
-    if (object->desc && *object->desc)
-        say("%s", object->desc);
-    else
+    if (described)
+        say("%s", desc);
+    if (!say_contents(i) && !described)
         say("You see nothing special about it.");
 }
 
 static void take_object(int i)
 {
-    story.objects[i].room = CARRIED;
-    story.objects[i].moved = true;
+    move_object(i, CARRIED);
     say("Taken.");
 }
 
 static void drop_object(int i)
 {
-    story.objects[i].room = here;
+    move_object(i, here);
     say("Dropped.");
 }
 
@@ -1010,7 +1696,7 @@ static void examine(char **words, int count)
         say("Examine what?");
         return;
     }
-    i = pick_object(words, count, LOOSE | SCENERY | HELD, examine_object);
+    i = pick_object(words, count, REACH, examine_object);
     if (i == NOTHING)
         say("You can't see that here.");
     else if (i != UNCLEAR)
@@ -1034,7 +1720,7 @@ static void inventory(void)
 /* Takes things from the room, or drops things into it. */
 static void take_or_drop(char **words, int count, bool taking)
 {
-    int from = taking ? LOOSE : HELD;
+    int from = taking ? LOOSE | RESTING : HELD;
     int to = taking ? CARRIED : here;
     Action *action = taking ? take_object : drop_object;
     int i, n;
@@ -1051,8 +1737,7 @@ static void take_or_drop(char **words, int count, bool taking)
             say(taking ? "There is nothing here to take."
                        : "You are carrying nothing.");
         for (i = 0; i < n; i++) {
-            story.objects[matches[i]].room = to;
-            story.objects[matches[i]].moved = true;
+            move_object(matches[i], to);
             say("%s: %s", story.objects[matches[i]].name,
                 taking ? "taken." : "dropped.");
         }
@@ -1072,13 +1757,218 @@ static void take_or_drop(char **words, int count, bool taking)
         return;
     }
     if (i == NOTHING) {
-        if (find_objects(words, count, LOOSE | SCENERY))
+        if (find_objects(words, count, LOOSE | SCENERY | RESTING))
             say("You aren't carrying that.");
         else
             say("You don't have that.");
         return;
     }
     action(i);
+}
+
+/*
+ * Takes something off or out of the scenery it is resting on, as in "take
+ * crank from post".
+ */
+static void take_from(char **words, int count, char **holder, int holder_count)
+{
+    int found = find_objects(words, count, RESTING), i, on, n = 0;
+
+    for (i = 0; i < found; i++) {
+        on = story.objects[matches[i]].holder;
+        if (describes(holder, holder_count, &story.objects[on]))
+            matches[n++] = matches[i];
+    }
+    i = pick_match(n, take_object);
+    if (i == NOTHING)
+        say("You can't see that there.");
+    else if (i != UNCLEAR)
+        take_object(i);
+}
+
+/* ------------------------------------------- the commands a story adds */
+
+/*
+ * The story command being carried out: the verb and the joining word as
+ * the player typed them, and the things named. It is kept between lines in
+ * case the player has to be asked which thing is meant.
+ */
+static struct {
+    char *verb;
+    char *prep;   /* NULL if the command names only one thing */
+    int prep_row; /* that word's row in prepositions */
+    char *second[MAX_WORDS]; /* the words for the second thing */
+    int second_count;
+    int first; /* the first thing, once it is known */
+} command;
+
+static bool has_verb(const StoryAction *action, const char *verb)
+{
+    int i;
+
+    for (i = 0; i < action->verb_count; i++)
+        if (strcmp(action->verbs[i], verb) == 0)
+            return true;
+    return false;
+}
+
+static bool is_story_verb(const char *word)
+{
+    int i;
+
+    for (i = 0; i < story.action_count; i++)
+        if (has_verb(&story.actions[i], word))
+            return true;
+    return false;
+}
+
+/*
+ * Carries out the first action in the story that is for this command and
+ * whose "if:" lines all hold. `second` is -1 if the player named one thing.
+ * Returns false if there is no such action.
+ */
+static bool run_action(const char *verb, int first, int prep_row, int second)
+{
+    int i, j;
+
+    for (i = 0; i < story.action_count; i++) {
+        const StoryAction *action = &story.actions[i];
+
+        if (!has_verb(action, verb) || action->things[0] != first ||
+            action->things[1] != second)
+            continue;
+        if (second >= 0 && !(action->preps & 1u << prep_row))
+            continue;
+        for (j = 0; j < action->need_count; j++)
+            if (!holds(&action->needs[j]))
+                break;
+        if (j < action->need_count)
+            continue;
+        say("%s", action->text);
+        for (j = 0; j < action->change_count; j++)
+            make_so(&action->changes[j]);
+        return true;
+    }
+    return false;
+}
+
+/*
+ * The joining word to ask for when the player has given a verb one thing
+ * and the story only has actions that give it two. NULL if the story has
+ * an action for the verb and that thing alone, or none that take two.
+ */
+static const char *joining_word(const char *verb, int first)
+{
+    const StoryAction *found = NULL;
+    int i, row;
+
+    for (i = 0; i < story.action_count; i++) {
+        const StoryAction *action = &story.actions[i];
+
+        if (!has_verb(action, verb))
+            continue;
+        if (action->things[0] == first && action->things[1] < 0)
+            return NULL;
+        if (action->things[1] >= 0 &&
+            (!found || (found->things[0] != first &&
+                        action->things[0] == first)))
+            found = action;
+    }
+    if (!found)
+        return NULL;
+    for (row = 0; !(found->preps & 1u << row); row++)
+        ;
+    return prepositions[row][0];
+}
+
+/* Does the command to the things the player named, if the story lets it. */
+static void perform(int second)
+{
+    char *first, *other;
+    const char *verb = command.verb, *prep;
+
+    if (run_action(verb, command.first, command.prep_row, second))
+        return;
+    first = the_name(command.first);
+    if (second >= 0) {
+        const Object *object = &story.objects[command.first];
+
+        other = the_name(second);
+        if (object->holder == second &&
+            (command.prep_row == find_preposition("on") ||
+             command.prep_row == find_preposition("in")))
+            say("%c%s is already %s %s.", toupper((unsigned char)first[0]),
+                first + 1, object->prep, other);
+        else
+            say("You can't %s %s %s %s.", verb, first, command.prep, other);
+        free(other);
+    } else if ((prep = joining_word(verb, command.first)) != NULL) {
+        say("%c%s %s %s what?", toupper((unsigned char)verb[0]), verb + 1,
+            first, prep);
+    } else {
+        say("You can't %s %s.", verb, first);
+    }
+    free(first);
+}
+
+static void first_chosen(int i)
+{
+    command.first = i;
+    if (!command.prep) {
+        perform(-1);
+        return;
+    }
+    i = pick_object(command.second, command.second_count, REACH, perform);
+    if (i == NOTHING)
+        say("You can't see that here.");
+    else if (i != UNCLEAR)
+        perform(i);
+}
+
+static void not_understood(void)
+{
+    say("I don't understand that. Type \"help\" to see what you can do.");
+}
+
+/*
+ * Carries out a command whose verb comes from the story's actions: the
+ * verb and a thing, or the verb and two things with a joining word between.
+ */
+static void story_command(char **words, int count)
+{
+    int i, split = 0;
+
+    if (count == 1) {
+        say("%c%s what?", toupper((unsigned char)words[0][0]), words[0] + 1);
+        return;
+    }
+    /* A joining word may also be part of a name: "the letter from home". */
+    for (i = 1; i < count && !split; i++)
+        if (find_preposition(words[i]) >= 0 &&
+            find_objects(words + 1, count - 1, REACH) == 0)
+            split = i;
+    if (split == 1 || split == count - 1) {
+        not_understood();
+        return;
+    }
+
+    free(command.verb);
+    command.verb = copy_string(words[0]);
+    free(command.prep);
+    command.prep = split ? copy_string(words[split]) : NULL;
+    command.prep_row = split ? find_preposition(words[split]) : -1;
+    for (i = 0; i < command.second_count; i++)
+        free(command.second[i]);
+    command.second_count = 0;
+    for (i = split + 1; split && i < count; i++)
+        command.second[command.second_count++] = copy_string(words[i]);
+
+    i = pick_object(words + 1, (split ? split : count) - 1, REACH,
+                    first_chosen);
+    if (i == NOTHING)
+        say("You can't see that here.");
+    else if (i != UNCLEAR)
+        first_chosen(i);
 }
 
 static void help(void)
@@ -1091,6 +1981,8 @@ static void help(void)
         "  take THING to pick something up, or take all\n"
         "  drop THING to put something down, or drop all\n"
         "  inventory (or i) to list what you are carrying\n"
+        "  anything else the story lets you do, such as turn THING or put "
+        "THING on THING\n"
         "  quit (or q) to stop playing");
 }
 
@@ -1152,7 +2044,8 @@ static Verb find_verb(const char *word)
         {"go", V_GO},          {"walk", V_GO},          {"look", V_LOOK},
         {"l", V_LOOK},         {"examine", V_EXAMINE},  {"x", V_EXAMINE},
         {"inspect", V_EXAMINE}, {"take", V_TAKE},       {"get", V_TAKE},
-        {"grab", V_TAKE},      {"drop", V_DROP},        {"pick", V_PICK},
+        {"grab", V_TAKE},      {"remove", V_TAKE},      {"drop", V_DROP},
+        {"pick", V_PICK},
         {"put", V_PUT},        {"inventory", V_INVENTORY},
         {"inv", V_INVENTORY},  {"i", V_INVENTORY},      {"help", V_HELP},
         {"quit", V_QUIT},      {"q", V_QUIT},
@@ -1165,11 +2058,23 @@ static Verb find_verb(const char *word)
     return V_UNKNOWN;
 }
 
+/*
+ * True if the word is a verb the engine carries out itself, which a story's
+ * actions therefore can't use. "put" is left free for "put crank on post";
+ * the engine only takes it as "put down".
+ */
+static bool is_command_word(const char *word)
+{
+    Verb verb = find_verb(word);
+
+    return verb != V_UNKNOWN && verb != V_PUT;
+}
+
 /* Carries out one line typed by the player. Returns false to stop playing. */
 static bool obey(char *line)
 {
     char *words[MAX_WORDS], **rest = words + 1;
-    int count = split_words(line, words), n = count - 1, dir;
+    int count = split_words(line, words), n = count - 1, dir, i;
     int choices = question.count;
     Verb verb;
 
@@ -1196,6 +2101,10 @@ static bool obey(char *line)
         verb = remove_particle(rest, &n, "up") ? V_TAKE : V_UNKNOWN;
     else if (verb == V_PUT)
         verb = remove_particle(rest, &n, "down") ? V_DROP : V_UNKNOWN;
+    if (verb == V_UNKNOWN && is_story_verb(words[0])) {
+        story_command(words, count);
+        return true;
+    }
 
     switch (verb) {
     case V_GO:
@@ -1218,7 +2127,16 @@ static bool obey(char *line)
         examine(rest, n);
         break;
     case V_TAKE:
-        take_or_drop(rest, n, true);
+        /* "take crank from post": the joining word, if any, is at rest[i]. */
+        for (i = 1; i < n; i++)
+            if (find_preposition(rest[i]) == find_preposition("from"))
+                break;
+        if (i >= n || find_objects(rest, n, REACH) > 0)
+            take_or_drop(rest, n, true);
+        else if (i == n - 1)
+            take_or_drop(rest, n - 1, true); /* "take crank off" */
+        else
+            take_from(rest, i, rest + i + 1, n - i - 1);
         break;
     case V_DROP:
         take_or_drop(rest, n, false);
@@ -1233,7 +2151,7 @@ static bool obey(char *line)
         say("Goodbye.");
         return false;
     default:
-        say("I don't understand that. Type \"help\" to see what you can do.");
+        not_understood();
         break;
     }
     return true;

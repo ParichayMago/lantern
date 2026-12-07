@@ -49,6 +49,7 @@ desc:
   |   Miller
 
   Nothing on the back.
+  Then if you tilt it: still nothing.
 untouched: A calling card is wedged in the door frame.
 in: yard
 

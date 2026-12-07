@@ -24,6 +24,7 @@ check walkthrough play stories/cottage.story tests/walkthrough.in
 check words play tests/words.story tests/words.in
 check answers play tests/answers.story tests/answers.in
 check text play tests/text.story tests/text.in
+check actions play tests/actions.story tests/actions.in
 check broken ./lantern tests/broken.story
 
 if ! command -v python3 > /dev/null; then

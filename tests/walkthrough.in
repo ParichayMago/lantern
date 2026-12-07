@@ -40,6 +40,27 @@ x apple
 x unicorn
 drop unicorn
 take
+x hook
+put the note on the hook
+hang key on hook
+look
+put brass on hook
+key
+take key from hook
+i
+put key on hook
+x hook
+n
+water
+water beans
+e
+take can
+x can
+w
+water the beans with the can
+x beans
+x can
+water beans with can
 xyzzy
 
 help
